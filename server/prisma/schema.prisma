@@ -1,0 +1,328 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ------------------------------------------
+// Enums
+// ------------------------------------------
+
+enum Role {
+  PATIENT
+  DOCTOR
+  ADMIN
+}
+
+enum FacilityType {
+  hospital
+  clinic
+  pharmacy
+  diagnostic_center
+}
+
+enum TriageUrgency {
+  emergency
+  urgent
+  routine
+  self_care
+}
+
+enum BodyArea {
+  head
+  chest
+  abdomen
+  limbs
+  back
+  skin
+  throat_neck
+  whole_body
+}
+
+enum SymptomSeverity {
+  mild
+  moderate
+  severe
+}
+
+// ------------------------------------------
+// User & Profile
+// ------------------------------------------
+
+model User {
+  id           String        @id @default(uuid())
+  email        String        @unique
+  passwordHash String
+  role         Role          @default(PATIENT)
+  isActive     Boolean       @default(true)
+  profile      Profile?
+  assessments  AssessmentSession[]
+  savedFacilities SavedFacility[]
+  feedbackReports FeedbackReport[]
+  auditLogs    AuditLog[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+}
+
+model Profile {
+  id                    String    @id @default(uuid())
+  userId                String    @unique
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName              String
+  age                   Int?
+  gender                String?
+  city                  String?
+  state                 String?
+  pincode               String?
+  emergencyContactName  String?
+  emergencyContactPhone String?
+  bloodGroup            String?
+  medicalHistory        String[]  @default([])
+  allergies             String[]  @default([])
+  currentMedications    String[]  @default([])
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+// ------------------------------------------
+// Clinical Knowledge Base
+// ------------------------------------------
+
+model SymptomCategory {
+  id          String    @id
+  name        String
+  description String?
+  symptoms    Symptom[]
+  createdAt   DateTime  @default(now())
+}
+
+model Symptom {
+  id              String           @id
+  name            String
+  categoryId      String
+  category        SymptomCategory  @relation(fields: [categoryId], references: [id])
+  bodyArea        BodyArea         @default(whole_body)
+  description     String
+  isRedFlag       Boolean          @default(false)
+  commonQuestions Json?
+  diseaseSymptoms DiseaseSymptom[]
+  createdAt       DateTime         @default(now())
+}
+
+model Disease {
+  id                String             @id
+  name              String
+  category          String
+  overview          String
+  causes            String[]           @default([])
+  riskFactors       String[]           @default([])
+  warningSigns      String[]           @default([])
+  generalCare       String[]           @default([])
+  consultSpecialist String             @default("General Physician")
+  reviewedBy        String             @default("CareConnect Clinical Review Panel")
+  lastReviewedDate  DateTime           @default(now())
+  diseaseSymptoms   DiseaseSymptom[]
+  precautions       DiseasePrecaution[]
+  references        MedicalReference[]
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+}
+
+model DiseaseSymptom {
+  id          String   @id @default(uuid())
+  diseaseId   String
+  disease     Disease  @relation(fields: [diseaseId], references: [id], onDelete: Cascade)
+  symptomId   String
+  symptom     Symptom  @relation(fields: [symptomId], references: [id], onDelete: Cascade)
+  weight      Float    @default(0.5) // 0.1 to 1.0 clinical correlation
+  isMandatory Boolean  @default(false)
+
+  @@unique([diseaseId, symptomId])
+}
+
+model DiseasePrecaution {
+  id          String   @id @default(uuid())
+  diseaseId   String
+  disease     Disease  @relation(fields: [diseaseId], references: [id], onDelete: Cascade)
+  description String
+  order       Int      @default(0)
+}
+
+model MedicalReference {
+  id          String   @id @default(uuid())
+  diseaseId   String
+  disease     Disease  @relation(fields: [diseaseId], references: [id], onDelete: Cascade)
+  sourceName  String   // e.g. 'WHO', 'MoHFW India', 'ICMR'
+  url         String
+}
+
+// ------------------------------------------
+// Assessment Sessions & Results
+// ------------------------------------------
+
+model AssessmentSession {
+  id                String             @id @default(uuid())
+  userId            String?
+  user              User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  age               Int
+  gender            String?
+  preExistingConditions String[]       @default([])
+  allergies         String[]           @default([])
+  currentMedications String[]          @default([])
+  additionalNotes   String?
+  responses         AssessmentResponse[]
+  result            AssessmentResult?
+  createdAt         DateTime           @default(now())
+}
+
+model AssessmentResponse {
+  id           String            @id @default(uuid())
+  sessionId    String
+  session      AssessmentSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  symptomId    String
+  symptomName  String
+  severity     SymptomSeverity   @default(moderate)
+  durationDays Int               @default(1)
+  progression  String            @default("stable") // improving, stable, worsening
+  notes        String?
+}
+
+model AssessmentResult {
+  id                    String            @id @default(uuid())
+  sessionId             String            @unique
+  session               AssessmentSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  urgency               TriageUrgency     @default(routine)
+  isEmergency           Boolean           @default(false)
+  emergencyReason       String?
+  summary               String
+  resultData            Json              // Complete condition matches, precautions, specialists
+  createdAt             DateTime          @default(now())
+}
+
+// ------------------------------------------
+// Healthcare Facilities & Directory
+// ------------------------------------------
+
+model HealthcareFacility {
+  id                String          @id @default(uuid())
+  name              String
+  type              FacilityType    @default(hospital)
+  address           String
+  city              String
+  state             String          @default("Maharashtra")
+  pincode           String
+  latitude          Float
+  longitude         Float
+  phoneNumber       String?
+  emergencyNumber   String?
+  openingHours      String?         @default("24/7 or 9:00 AM - 9:00 PM")
+  isOpen24Hours     Boolean         @default(false)
+  isVerified        Boolean         @default(false)
+  source            String          @default("OpenStreetMap") // OpenStreetMap, AdminVerified, DemoDataset
+  lastVerifiedDate  DateTime?
+  servicesAvailable String[]        @default([])
+  website           String?
+  doctors           Doctor[]
+  savedBy           SavedFacility[]
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([city])
+  @@index([type])
+  @@index([pincode])
+}
+
+model Doctor {
+  id                     String              @id @default(uuid())
+  name                   String
+  specialization         String
+  qualifications         String
+  experienceYears        Int                 @default(5)
+  facilityId             String?
+  facility               HealthcareFacility? @relation(fields: [facilityId], references: [id], onDelete: SetNull)
+  associatedFacilityName String
+  city                   String
+  address                String
+  consultationFee        String?
+  contactNumber          String?
+  availableDays          String[]            @default(["Mon", "Tue", "Wed", "Thu", "Fri"])
+  isVerified             Boolean             @default(false)
+  registrationNumber     String?
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+
+  @@index([specialization])
+  @@index([city])
+}
+
+model SavedFacility {
+  id         String             @id @default(uuid())
+  userId     String
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  facilityId String
+  facility   HealthcareFacility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  createdAt  DateTime           @default(now())
+
+  @@unique([userId, facilityId])
+}
+
+// ------------------------------------------
+// Health Awareness Articles & Governance
+// ------------------------------------------
+
+model HealthArticle {
+  id               String    @id @default(uuid())
+  title            String
+  slug             String    @unique
+  category         String    // seasonal, infectious, general, preventive, nutrition, first_aid
+  summary          String
+  content          String
+  author           String
+  reviewedBy       String?
+  reviewDate       DateTime?
+  sourceReferences String[]  @default([])
+  readTimeMinutes  Int       @default(4)
+  isFeatured       Boolean   @default(false)
+  isPublished      Boolean   @default(true)
+  publishedAt      DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([category])
+}
+
+model FeedbackReport {
+  id          String   @id @default(uuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  type        String   // facility_correction, bug_report, content_feedback, general
+  subject     String
+  message     String
+  status      String   @default("PENDING") // PENDING, REVIEWED, RESOLVED
+  resolution  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model AssessmentRuleVersion {
+  id          String   @id @default(uuid())
+  version     String   // e.g., '1.0.0'
+  description String
+  rulesJson   Json
+  approvedBy  String
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String   // CREATE, UPDATE, DELETE, VERIFY, LOGIN
+  entity    String   // Facility, Disease, Rule, User
+  entityId  String?
+  details   Json?
+  createdAt DateTime @default(now())
+}
