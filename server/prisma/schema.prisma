@@ -211,7 +211,7 @@ model AssessmentResult {
 
 model HealthcareFacility {
   id                String          @id @default(uuid())
-  externalOsmId     String?         @unique
+  externalOsmId     String?
   name              String
   type              FacilityType    @default(hospital)
   address           String
@@ -237,6 +237,7 @@ model HealthcareFacility {
   @@index([city])
   @@index([type])
   @@index([pincode])
+  @@index([externalOsmId])
 }
 
 model Doctor {

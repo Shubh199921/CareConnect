@@ -203,30 +203,35 @@ export const saveFacility = async (req: Request, res: Response, next: NextFuncti
       if (existingById) {
         dbFacilityId = existingById.id;
       } else if (facility.externalOsmId) {
-        const upserted = await prisma.healthcareFacility.upsert({
+        const existingOsm = await prisma.healthcareFacility.findFirst({
           where: { externalOsmId: facility.externalOsmId },
-          update: {},
-          create: {
-            externalOsmId: facility.externalOsmId,
-            name: facility.name,
-            type: facility.type,
-            address: facility.address,
-            city: facility.city || 'India',
-            state: facility.state || 'India',
-            pincode: facility.pincode || '',
-            latitude: facility.coordinates.lat,
-            longitude: facility.coordinates.lng,
-            phoneNumber: facility.phoneNumber,
-            emergencyNumber: facility.emergencyNumber,
-            openingHours: facility.openingHours,
-            isOpen24Hours: facility.isOpen24Hours || false,
-            isVerified: facility.isVerified || false,
-            source: facility.source || 'OpenStreetMap',
-            servicesAvailable: facility.servicesAvailable || [],
-            website: facility.website,
-          },
         });
-        dbFacilityId = upserted.id;
+        if (existingOsm) {
+          dbFacilityId = existingOsm.id;
+        } else {
+          const createdOsm = await prisma.healthcareFacility.create({
+            data: {
+              externalOsmId: facility.externalOsmId,
+              name: facility.name,
+              type: facility.type,
+              address: facility.address,
+              city: facility.city || 'India',
+              state: facility.state || 'India',
+              pincode: facility.pincode || '',
+              latitude: facility.coordinates.lat,
+              longitude: facility.coordinates.lng,
+              phoneNumber: facility.phoneNumber,
+              emergencyNumber: facility.emergencyNumber,
+              openingHours: facility.openingHours,
+              isOpen24Hours: facility.isOpen24Hours || false,
+              isVerified: facility.isVerified || false,
+              source: facility.source || 'OpenStreetMap',
+              servicesAvailable: facility.servicesAvailable || [],
+              website: facility.website,
+            },
+          });
+          dbFacilityId = createdOsm.id;
+        }
       } else {
         const created = await prisma.healthcareFacility.create({
           data: {
