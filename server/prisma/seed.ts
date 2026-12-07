@@ -13,6 +13,20 @@ import {
 const prisma = new PrismaClient();
 
 async function main() {
+  console.log('🌱 Checking CareConnect database seed state...');
+
+  if (process.env.FORCE_SEED !== 'true') {
+    const [diseaseCount, medicineCount, firstAidCount] = await Promise.all([
+      prisma.disease.count(),
+      prisma.medicineInfo.count(),
+      prisma.firstAidProtocol.count(),
+    ]);
+    if (diseaseCount >= DISEASES_SEED.length && medicineCount >= MEDICINES_SEED.length && firstAidCount >= FIRST_AID_PROTOCOLS_SEED.length) {
+      console.log(`✅ Database already seeded (${diseaseCount} diseases, ${medicineCount} medicines, ${firstAidCount} first-aid protocols). Skipping.`);
+      return;
+    }
+  }
+
   console.log('🌱 Starting CareConnect Official Government Medical Dataset Seeding...');
 
   const adminPasswordPlain = process.env.ADMIN_INITIAL_PASSWORD || 'AdminPassword123!';
