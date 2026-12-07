@@ -53,18 +53,20 @@ enum SymptomSeverity {
 // ------------------------------------------
 
 model User {
-  id           String        @id @default(uuid())
-  email        String        @unique
-  passwordHash String
-  role         Role          @default(PATIENT)
-  isActive     Boolean       @default(true)
-  profile      Profile?
-  assessments  AssessmentSession[]
-  savedFacilities SavedFacility[]
-  feedbackReports FeedbackReport[]
-  auditLogs    AuditLog[]
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  id                String            @id @default(uuid())
+  email             String            @unique
+  passwordHash      String
+  role              Role              @default(PATIENT)
+  isActive          Boolean           @default(true)
+  resetToken        String?
+  resetTokenExpires DateTime?
+  profile           Profile?
+  assessments       AssessmentSession[]
+  savedFacilities   SavedFacility[]
+  feedbackReports   FeedbackReport[]
+  auditLogs         AuditLog[]
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
 }
 
 model Profile {
@@ -164,18 +166,19 @@ model MedicalReference {
 // ------------------------------------------
 
 model AssessmentSession {
-  id                String             @id @default(uuid())
-  userId            String?
-  user              User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
-  age               Int
-  gender            String?
-  preExistingConditions String[]       @default([])
-  allergies         String[]           @default([])
-  currentMedications String[]          @default([])
-  additionalNotes   String?
-  responses         AssessmentResponse[]
-  result            AssessmentResult?
-  createdAt         DateTime           @default(now())
+  id                    String               @id @default(uuid())
+  userId                String?
+  user                  User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  age                   Int
+  gender                String?
+  preExistingConditions String[]             @default([])
+  allergies             String[]             @default([])
+  currentMedications    String[]             @default([])
+  additionalNotes       String?
+  followUpAnswers       Json?
+  responses             AssessmentResponse[]
+  result                AssessmentResult?
+  createdAt             DateTime             @default(now())
 }
 
 model AssessmentResponse {
@@ -208,20 +211,21 @@ model AssessmentResult {
 
 model HealthcareFacility {
   id                String          @id @default(uuid())
+  externalOsmId     String?         @unique
   name              String
   type              FacilityType    @default(hospital)
   address           String
   city              String
-  state             String          @default("Maharashtra")
-  pincode           String
+  state             String          @default("India")
+  pincode           String          @default("")
   latitude          Float
   longitude         Float
   phoneNumber       String?
   emergencyNumber   String?
-  openingHours      String?         @default("24/7 or 9:00 AM - 9:00 PM")
+  openingHours      String?
   isOpen24Hours     Boolean         @default(false)
   isVerified        Boolean         @default(false)
-  source            String          @default("OpenStreetMap") // OpenStreetMap, AdminVerified, DemoDataset
+  source            String          @default("OpenStreetMap")
   lastVerifiedDate  DateTime?
   servicesAvailable String[]        @default([])
   website           String?
@@ -251,6 +255,7 @@ model Doctor {
   availableDays          String[]            @default(["Mon", "Tue", "Wed", "Thu", "Fri"])
   isVerified             Boolean             @default(false)
   registrationNumber     String?
+  verificationSource     String?             @default("AdminVerified")
   createdAt              DateTime            @default(now())
   updatedAt              DateTime            @updatedAt
 
@@ -264,6 +269,7 @@ model SavedFacility {
   user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   facilityId String
   facility   HealthcareFacility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  notes      String?
   createdAt  DateTime           @default(now())
 
   @@unique([userId, facilityId])
@@ -294,16 +300,50 @@ model HealthArticle {
 }
 
 model FeedbackReport {
-  id          String   @id @default(uuid())
-  userId      String?
-  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  type        String   // facility_correction, bug_report, content_feedback, general
-  subject     String
-  message     String
-  status      String   @default("PENDING") // PENDING, REVIEWED, RESOLVED
-  resolution  String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id             String   @id @default(uuid())
+  userId         String?
+  user           User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  type           String   // facility_correction, content_correction, bug_report, general
+  subject        String
+  message        String
+  targetEntityId String?
+  status         String   @default("PENDING") // PENDING, REVIEWED, RESOLVED
+  resolution     String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model MedicineInfo {
+  id                  String   @id
+  genericName         String
+  category            String
+  activeIngredient    String
+  generalPurpose      String
+  commonPrecautions   String[] @default([])
+  possibleSideEffects String[] @default([])
+  storageInfo         String
+  prescriptionStatus  String
+  relatedConditions   String[] @default([])
+  sourceName          String
+  sourceUrl           String
+  lastReviewedDate    DateTime @default(now())
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+}
+
+model FirstAidProtocol {
+  id                  String   @id
+  title               String
+  category            String
+  urgencyLevel        String   @default("urgent")
+  summary             String
+  doSteps             String[] @default([])
+  dontSteps           String[] @default([])
+  whenToCallEmergency String
+  sourceName          String
+  sourceUrl           String
+  lastReviewedDate    DateTime @default(now())
+  createdAt           DateTime @default(now())
 }
 
 model AssessmentRuleVersion {

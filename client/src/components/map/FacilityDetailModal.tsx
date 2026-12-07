@@ -1,21 +1,21 @@
-import React from 'react';
-import { 
-  Building2, 
-  MapPin, 
-  PhoneCall, 
-  Clock, 
-  ShieldCheck, 
-  ExternalLink, 
-  Stethoscope, 
-  CheckCircle2, 
-  Share2,
-  AlertCircle
+import React, { useState } from 'react';
+import {
+  MapPin,
+  PhoneCall,
+  Clock,
+  ShieldCheck,
+  ExternalLink,
+  CheckCircle2,
+  AlertCircle,
+  Bookmark,
+  Flag,
 } from 'lucide-react';
-import { HealthcareFacility, Doctor } from '@careconnect/shared';
+import { HealthcareFacility } from '@careconnect/shared';
 import { Modal } from '../common/Modal';
 import { Badge } from '../common/Badge';
 import { Button } from '../common/Button';
-import { MOCK_DOCTORS } from '../../data/mockData';
+import { useAuth } from '../../context/AuthContext';
+import { api } from '../../services/api';
 
 export interface FacilityDetailModalProps {
   facility: HealthcareFacility | null;
@@ -28,16 +28,53 @@ export const FacilityDetailModal: React.FC<FacilityDetailModalProps> = ({
   isOpen,
   onClose,
 }) => {
+  const { isAuthenticated } = useAuth();
+  const [isSaved, setIsSaved] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [showReportForm, setShowReportForm] = useState(false);
+  const [reportText, setReportText] = useState('');
+  const [reportSubmitted, setReportSubmitted] = useState(false);
+
   if (!facility) return null;
 
-  // Filter associated doctors
-  const doctors = MOCK_DOCTORS.filter(
-    (d) => d.associatedFacilityId === facility.id || d.associatedFacilityName === facility.name
-  );
+  const handleBookmark = async () => {
+    if (!isAuthenticated) {
+      alert('Please sign in to bookmark healthcare facilities to your dashboard.');
+      return;
+    }
+    setIsSaving(true);
+    const res = await api.post('/users/saved-facilities', facility);
+    setIsSaving(false);
+    if (res.success) {
+      setIsSaved(true);
+    } else {
+      alert(res.message || 'Unable to save facility.');
+    }
+  };
+
+  const handleSubmitCorrection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (reportText.trim().length < 10) {
+      alert('Please enter at least 10 characters explaining what needs correction.');
+      return;
+    }
+    const res = await api.post('/feedback', {
+      type: 'facility_correction',
+      subject: `Correction for ${facility.name}`,
+      message: reportText,
+      targetEntityId: facility.id,
+    });
+    if (res.success) {
+      setReportSubmitted(true);
+      setReportText('');
+    } else {
+      alert(res.message || 'Unable to submit correction report.');
+    }
+  };
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} maxWidth="xl" title={facility.name}>
-      <div className="space-y-6">
+      <div className="space-y-5">
         {/* Verification & Category Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2">
@@ -45,12 +82,12 @@ export const FacilityDetailModal: React.FC<FacilityDetailModalProps> = ({
             {facility.isVerified ? (
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-mint-700 bg-mint-50 px-2 py-0.5 rounded-md border border-mint-200">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                Verified Facility Listing
+                Admin Verified Listing
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
                 <AlertCircle className="w-3.5 h-3.5" />
-                Unverified Community Data
+                OpenStreetMap Public Data (Unverified)
               </span>
             )}
           </div>
@@ -65,15 +102,18 @@ export const FacilityDetailModal: React.FC<FacilityDetailModalProps> = ({
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
             <h4 className="font-bold text-slate-800 flex items-center gap-1.5">
               <MapPin className="w-4 h-4 text-brand-700" />
-              Full Location Address
+              Address & Coordinates
             </h4>
             <p className="text-slate-600 leading-relaxed">{facility.address}</p>
             <p className="text-slate-500 text-[11px]">
-              {facility.city}, {facility.state} - {facility.pincode}
+              {facility.city}, {facility.state} {facility.pincode ? `- ${facility.pincode}` : ''}
+            </p>
+            <p className="text-[10px] text-slate-400">
+              GPS: {facility.coordinates.lat.toFixed(4)}, {facility.coordinates.lng.toFixed(4)}
             </p>
             {facility.distanceKm !== undefined && (
               <p className="font-bold text-brand-700 text-xs pt-1">
-                Distance: {facility.distanceKm} km from your search location
+                Distance: {facility.distanceKm} km from search point
               </p>
             )}
           </div>
@@ -81,12 +121,17 @@ export const FacilityDetailModal: React.FC<FacilityDetailModalProps> = ({
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
             <h4 className="font-bold text-slate-800 flex items-center gap-1.5">
               <Clock className="w-4 h-4 text-brand-700" />
-              Operating Hours & Emergency Contact
+              Hours & Contact Details
             </h4>
             <p className="text-slate-600">
-              Hours: <strong>{facility.isOpen24Hours ? 'Open 24 Hours / 7 Days' : facility.openingHours}</strong>
+              Hours:{' '}
+              <strong>
+                {facility.isOpen24Hours
+                  ? 'Reported 24/7'
+                  : facility.openingHours || 'Not reported in public dataset (verify by phone)'}
+              </strong>
             </p>
-            
+
             {facility.emergencyNumber && (
               <div className="pt-1">
                 <a
@@ -94,15 +139,31 @@ export const FacilityDetailModal: React.FC<FacilityDetailModalProps> = ({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs transition-colors"
                 >
                   <PhoneCall className="w-3.5 h-3.5" />
-                  Emergency ER Desk: {facility.emergencyNumber}
+                  Emergency: {facility.emergencyNumber}
                 </a>
               </div>
             )}
 
-            {facility.phoneNumber && (
+            {facility.phoneNumber ? (
               <p className="text-slate-600 text-[11px]">
-                Reception / General Desk: <a href={`tel:${facility.phoneNumber}`} className="text-brand-700 font-semibold hover:underline">{facility.phoneNumber}</a>
+                Phone:{' '}
+                <a href={`tel:${facility.phoneNumber}`} className="text-brand-700 font-semibold hover:underline">
+                  {facility.phoneNumber}
+                </a>
               </p>
+            ) : (
+              <p className="text-slate-400 text-[11px]">Phone number not listed in public OpenStreetMap tags.</p>
+            )}
+
+            {facility.website && (
+              <a
+                href={facility.website}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-brand-700 font-semibold hover:underline text-[11px]"
+              >
+                Official Website <ExternalLink className="w-3 h-3" />
+              </a>
             )}
           </div>
         </div>
@@ -111,7 +172,7 @@ export const FacilityDetailModal: React.FC<FacilityDetailModalProps> = ({
         {facility.servicesAvailable && facility.servicesAvailable.length > 0 && (
           <div className="space-y-2">
             <h4 className="font-bold text-xs uppercase tracking-wider text-slate-400">
-              Verified Medical Units & Available Services
+              Reported Services & Units
             </h4>
             <div className="flex flex-wrap gap-1.5">
               {facility.servicesAvailable.map((service, idx) => (
@@ -127,35 +188,56 @@ export const FacilityDetailModal: React.FC<FacilityDetailModalProps> = ({
           </div>
         )}
 
-        {/* Associated Doctors */}
-        {doctors.length > 0 && (
-          <div className="space-y-3 pt-2">
-            <h4 className="font-bold text-xs uppercase tracking-wider text-slate-400">
-              Associated Medical Specialists ({doctors.length})
-            </h4>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {doctors.map((doc) => (
-                <div key={doc.id} className="p-3 rounded-xl border border-slate-200 space-y-1 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900">{doc.name}</span>
-                    <Badge variant="blue" size="sm">Verified Doctor</Badge>
-                  </div>
-                  <p className="text-brand-700 font-medium text-[11px]">{doc.specialization}</p>
-                  <p className="text-slate-500 text-[11px]">{doc.qualifications} • {doc.experienceYears}y exp</p>
-                  {doc.consultationFee && (
-                    <p className="text-slate-600 text-[11px] font-semibold">Fee: {doc.consultationFee}</p>
-                  )}
+        {/* Report Incorrect Information Inline Box */}
+        {showReportForm && (
+          <form onSubmit={handleSubmitCorrection} className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2 text-xs">
+            <h4 className="font-bold text-amber-900">Report Incorrect Facility Details</h4>
+            {reportSubmitted ? (
+              <p className="text-mint-700 font-semibold">Thank you! Your correction has been queued for Admin review.</p>
+            ) : (
+              <>
+                <textarea
+                  rows={2}
+                  required
+                  placeholder="Describe the incorrect phone number, closed status, or wrong address..."
+                  value={reportText}
+                  onChange={(e) => setReportText(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-amber-300 bg-white text-xs focus:outline-none"
+                />
+                <div className="flex justify-end gap-2">
+                  <Button size="sm" variant="outline" type="button" onClick={() => setShowReportForm(false)}>
+                    Cancel
+                  </Button>
+                  <Button size="sm" variant="primary" type="submit">
+                    Submit Correction
+                  </Button>
                 </div>
-              ))}
-            </div>
-          </div>
+              </>
+            )}
+          </form>
         )}
 
         {/* Action Buttons */}
-        <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-          <Button variant="outline" size="sm" onClick={onClose}>
-            Close
-          </Button>
+        <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Button
+              variant={isSaved ? 'mint' : 'outline'}
+              size="sm"
+              isLoading={isSaving}
+              onClick={handleBookmark}
+              icon={<Bookmark className="w-3.5 h-3.5" />}
+            >
+              {isSaved ? 'Bookmarked' : 'Save Facility'}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowReportForm(!showReportForm)}
+              icon={<Flag className="w-3.5 h-3.5" />}
+            >
+              Report Info
+            </Button>
+          </div>
 
           <a
             href={`https://www.google.com/maps/dir/?api=1&destination=${facility.coordinates.lat},${facility.coordinates.lng}`}
@@ -163,7 +245,7 @@ export const FacilityDetailModal: React.FC<FacilityDetailModalProps> = ({
             rel="noopener noreferrer"
           >
             <Button size="sm" variant="primary" icon={<ExternalLink className="w-4 h-4" />}>
-              Open Driving Directions
+              Get Directions
             </Button>
           </a>
         </div>

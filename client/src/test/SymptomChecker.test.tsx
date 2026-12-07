@@ -1,17 +1,20 @@
 import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import { SymptomCheckerPage } from '../pages/SymptomCheckerPage';
 import { AuthProvider } from '../context/AuthContext';
+import { LanguageProvider } from '../context/LanguageContext';
 
 const renderChecker = () =>
   render(
-    <AuthProvider>
-      <BrowserRouter>
-        <SymptomCheckerPage />
-      </BrowserRouter>
-    </AuthProvider>
+    <LanguageProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <SymptomCheckerPage />
+        </BrowserRouter>
+      </AuthProvider>
+    </LanguageProvider>
   );
 
 describe('SymptomChecker Workflow', () => {
@@ -30,9 +33,7 @@ describe('SymptomChecker Workflow', () => {
 
   it('displays validation error if attempting to proceed from Step 2 with no symptoms', () => {
     renderChecker();
-    // Step 1 -> Step 2
     fireEvent.click(screen.getByRole('button', { name: /Proceed to Symptom Selection/i }));
-    // Try Step 2 -> Step 3
     fireEvent.click(screen.getByRole('button', { name: /Specify Severity & Duration/i }));
     expect(screen.getByText(/Please select at least one symptom to proceed/i)).toBeInTheDocument();
   });

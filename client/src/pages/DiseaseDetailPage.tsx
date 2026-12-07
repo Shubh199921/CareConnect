@@ -1,33 +1,56 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { 
-  ArrowLeft, 
-  ShieldAlert, 
-  Stethoscope, 
-  MapPin, 
-  ExternalLink, 
-  CheckCircle2, 
+import {
+  ArrowLeft,
+  ShieldAlert,
+  Stethoscope,
+  MapPin,
+  ExternalLink,
+  CheckCircle2,
   AlertTriangle,
   HeartHandshake,
-  UserCheck
+  UserCheck,
 } from 'lucide-react';
 import { Card } from '../components/common/Card';
 import { Badge } from '../components/common/Badge';
 import { Button } from '../components/common/Button';
 import { Alert } from '../components/common/Alert';
-import { MOCK_DISEASES } from '../data/mockData';
+import { Skeleton } from '../components/common/Skeleton';
+import { DiseaseInfo } from '@careconnect/shared';
+import { api } from '../services/api';
 
 export const DiseaseDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [disease, setDisease] = useState<DiseaseInfo | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const disease = MOCK_DISEASES.find((d) => d.id === id);
+  useEffect(() => {
+    const loadDisease = async () => {
+      setIsLoading(true);
+      const res = await api.get<DiseaseInfo>(`/diseases/${id}`);
+      if (res.success && res.data) {
+        setDisease(res.data);
+      }
+      setIsLoading(false);
+    };
+    loadDisease();
+  }, [id]);
+
+  if (isLoading) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-12 space-y-6">
+        <Skeleton className="h-12 w-1/2" />
+        <Skeleton className="h-96 w-full rounded-2xl" />
+      </div>
+    );
+  }
 
   if (!disease) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-16 text-center space-y-4">
         <h2 className="text-2xl font-bold text-slate-800">Condition Not Found</h2>
-        <p className="text-sm text-slate-500">The requested disease or medical condition does not exist in our library.</p>
+        <p className="text-sm text-slate-500">The requested medical condition does not exist in our library.</p>
         <Link to="/library">
           <Button variant="primary">Return to Disease Library</Button>
         </Link>
@@ -37,18 +60,14 @@ export const DiseaseDetailPage: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
-      {/* Back button */}
-      <div>
-        <button
-          onClick={() => navigate(-1)}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to Disease Library
-        </button>
-      </div>
+      <button
+        onClick={() => navigate(-1)}
+        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors"
+      >
+        <ArrowLeft className="w-4 h-4" />
+        Back to Disease Library
+      </button>
 
-      {/* Main Condition Header Card */}
       <Card className="p-6 sm:p-8 space-y-6">
         <div className="space-y-3 pb-6 border-b border-slate-100">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -66,39 +85,36 @@ export const DiseaseDetailPage: React.FC = () => {
             {disease.overview}
           </p>
 
-          <div className="flex flex-wrap items-center gap-3 pt-2 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center gap-4 pt-2 text-xs text-slate-500">
             <span className="flex items-center gap-1.5 font-semibold text-brand-800">
               <Stethoscope className="w-4 h-4 text-brand-600" />
-              Recommended Discipline: {disease.consultSpecialist}
+              Consult: {disease.consultSpecialist}
             </span>
-            <span className="flex items-center gap-1.5 text-slate-400">
+            <span className="flex items-center gap-1.5 text-slate-500">
               <UserCheck className="w-4 h-4 text-mint-600" />
               {disease.reviewedBy}
             </span>
           </div>
         </div>
 
-        {/* Action quick links */}
         <div className="flex flex-wrap gap-3">
-          <Link to={`/checker?prefill=${disease.id}`}>
+          <Link to="/checker">
             <Button size="sm" variant="primary" icon={<Stethoscope className="w-4 h-4" />}>
-              Assess Similar Symptoms
+              Check Symptoms Now
             </Button>
           </Link>
-          <Link to={`/facilities?query=${disease.consultSpecialist.split('/')[0].trim()}`}>
+          <Link to="/facilities">
             <Button size="sm" variant="outline" icon={<MapPin className="w-4 h-4" />}>
-              Find {disease.consultSpecialist.split('/')[0].trim()}s Nearby
+              Find Nearby Healthcare
             </Button>
           </Link>
         </div>
 
-        {/* Grid Sections */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4">
-          {/* Symptoms */}
           <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
             <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-brand-700" />
-              Common Symptoms
+              Associated Symptoms
             </h3>
             <ul className="space-y-2 text-xs text-slate-600">
               {disease.commonSymptoms.map((s, idx) => (
@@ -110,7 +126,6 @@ export const DiseaseDetailPage: React.FC = () => {
             </ul>
           </div>
 
-          {/* Causes */}
           <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
             <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-amber-600" />
@@ -126,7 +141,6 @@ export const DiseaseDetailPage: React.FC = () => {
             </ul>
           </div>
 
-          {/* Risk Factors */}
           <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
             <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-rose-500" />
@@ -142,7 +156,6 @@ export const DiseaseDetailPage: React.FC = () => {
             </ul>
           </div>
 
-          {/* Prevention */}
           <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
             <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-mint-600" />
@@ -159,11 +172,10 @@ export const DiseaseDetailPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Warning Signs (Red Flags) */}
         <div className="p-5 rounded-2xl bg-rose-50 border border-rose-200/80 space-y-2">
           <h3 className="font-bold text-sm text-rose-900 flex items-center gap-2">
             <ShieldAlert className="w-4 h-4 text-rose-600" />
-            Critical Warning Signs Requiring Immediate Medical Attention
+            Warning Signs Requiring Urgent Medical Attention
           </h3>
           <ul className="space-y-1.5 text-xs text-rose-800">
             {disease.warningSigns.map((ws, idx) => (
@@ -175,11 +187,10 @@ export const DiseaseDetailPage: React.FC = () => {
           </ul>
         </div>
 
-        {/* General Care Guidelines */}
         <div className="space-y-3 pt-2">
           <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
             <HeartHandshake className="w-4 h-4 text-brand-700" />
-            General Care & Non-Pharmacological Measures
+            General Care & Supportive Measures
           </h3>
           <ul className="space-y-2 text-xs text-slate-600">
             {disease.generalCare.map((gc, idx) => (
@@ -191,10 +202,9 @@ export const DiseaseDetailPage: React.FC = () => {
           </ul>
         </div>
 
-        {/* Source References */}
         <div className="pt-6 border-t border-slate-200/80 space-y-2">
           <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-            Recognized Guidelines & Official References
+            Official Government & Global Health References
           </h4>
           <div className="flex flex-wrap gap-3">
             {disease.references.map((ref, idx) => (
@@ -213,11 +223,10 @@ export const DiseaseDetailPage: React.FC = () => {
         </div>
       </Card>
 
-      {/* Medical Disclaimer */}
       <Alert
         type="warning"
-        title="Notice Regarding Medication"
-        message="CareConnect strictly does not provide medication prescriptions or dosages. Consult a qualified, registered medical practitioner for physical diagnosis, diagnostic lab tests, and prescription treatment."
+        title="Non-Prescription Notice"
+        message="CareConnect never generates drug prescriptions or dosages. Consult a registered medical practitioner for testing and prescription treatment."
       />
     </div>
   );

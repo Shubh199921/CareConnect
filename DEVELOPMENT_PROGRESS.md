@@ -2,52 +2,35 @@
 
 **Project Title:** To Study and Develop a Smart Symptom-Based Healthcare Assistance and Medical Facility Recommendation System  
 **Product Name:** CareConnect *(Configurable)*  
-**Current Phase:** All Phases Complete (Production Ready)  
-**Last Updated:** November 29, 2026  
+**Current Version:** v2.0 – Real Govt Medical Catalog + Prisma PostgreSQL + Live OpenStreetMap  
+**Last Updated:** December 7, 2026  
 
 ---
 
-## 1. Project Phase Tracker
+## 1. Upgrade & Verification Tracker
 
-| Phase | Description | Status | Completion % | Notes |
-|---|---|---|---|---|
-| **Phase 1** | Project Analysis, Architecture & Roadmap | ✅ Done | 100% | Scaffolding complete, npm workspaces configured, Prisma schema designed, shared types compiled, architecture documented |
-| **Phase 2** | UI/UX & Frontend Foundation | ✅ Done | 100% | Design system, responsive nav, public pages (Home, About, Awareness, Diseases), auth UI, production build verified, 6/6 tests passed |
-| **Phase 3** | Database & Backend Core | ✅ Done | 100% | Prisma schema generated, JWT auth, Zod validation, REST APIs, seed dataset, 12/12 tests passed |
-| **Phase 4** | Core Healthcare Features | ✅ Done | 100% | 4-step guided questionnaire, red-flag emergency screening, rule correlation matrix, PDF report download, 9/9 frontend tests passed |
-| **Phase 5** | Healthcare Facility Discovery | ✅ Done | 100% | Leaflet/OSM interactive map, geolocation & manual search, category filters, verified facility details modal, doctor directory |
-| **Phase 6** | User & Admin Dashboards | ✅ Done | 100% | User health records, profile editing, Admin KPI analytics, facility verification modal, role enforcement |
-| **Phase 7** | Security & Quality Assurance | ✅ Done | 100% | 18/18 server tests passed (RBAC, role escalation, Zod malformed input), 9/9 client tests passed, Helmet verified |
-| **Phase 8** | Deployment & Documentation | ✅ Done | 100% | Vercel & Render configuration, database guides, comprehensive README and exhibition guide |
+| Step | Description | Status | Notes |
+|---|---|---|---|
+| **1** | Clean Dead Files & Expand Prisma Schema | ✅ Done | Removed unused placeholders, stray `index.js`, added `MedicineInfo`, `FirstAidProtocol`, `SavedFacility`, `resetToken`, `externalOsmId` |
+| **2** | Curate & Seed Real Govt Medical Dataset | ✅ Done | 22 diseases, 38 symptoms (8 red flags), 8 public-health articles, 10 NLEM/Jan Aushadhi medicines, 6 first-aid protocols |
+| **3** | Migrate Backend to Prisma & Live OSM APIs | ✅ Done | All controllers migrated to Prisma PostgreSQL + live Nominatim & Overpass OpenStreetMap service |
+| **4** | Upgrade Clinical Assessment Engine | ✅ Done | Weighted `DiseaseSymptom` matrix, active NSAID/comorbidity/allergy cross-checks, NTEP TB ≥ 14 days warning |
+| **5** | Upgrade Facility Finder, Doctors & Bookmarks | ✅ Done | Live All-India city/PIN/GPS search via Overpass API, NMC IMR verification link, facility bookmarking & correction reports |
+| **6** | Add Medicine, First-Aid & Live API Frontend | ✅ Done | Removed `mockData.ts`; all pages fetch live from APIs; added `/care` (Medicines + First Aid + Feedback) |
+| **7** | Dashboards, Multilingual UI & Analytics | ✅ Done | Live EN / हिं / म switcher, Recharts analytics, ProtectedRoute, Change/Forgot/Reset Password, Delete Account, Admin CRUD & Audit Logs |
+| **8** | Tests, Security Audit & Live Deployment | ✅ Done | Full monorepo build passed; 28/28 tests passed (9 client, 19 server); pushed to GitHub |
 
 ---
 
-## 2. Final Project Deliverables Summary
+## 2. Official Public-Health Data Sources Cited
 
-1. **Full-Stack Decoupled Monorepo:**
-   - `/client`: React 18, Vite, TypeScript, Tailwind CSS, Leaflet, Recharts, jsPDF, html2canvas, Lucide Icons.
-   - `/server`: Node.js, Express, TypeScript, Prisma ORM, Zod, bcryptjs, jsonwebtoken, Helmet, CORS, Rate Limiter.
-   - `/shared`: Shared TypeScript type models and domain contracts.
-2. **Clinical Triage & Red-Flag Safety Engine:**
-   - Evidence-grounded symptom-disease correlation matrix.
-   - Immediate red-flag detection with automated emergency escalation (112 National Emergency, 108 Ambulance).
-   - Non-diagnostic disclosures throughout all assessments.
-3. **OpenStreetMap Healthcare Facility Finder:**
-   - Interactive Leaflet map with custom SVG pins for Hospitals, Clinics, Pharmacies, and Diagnostic Labs.
-   - GPS user geolocation detection with permission handling and city shortcut presets (Pune, Mumbai, Delhi, Bengaluru).
-   - Haversine distance calculations and one-click driving directions.
-4. **User & Administrator Dashboards:**
-   - User "My Health" dashboard with assessment records, health profile editing, and vector PDF exports.
-   - Admin Control Panel with live KPI statistics, facility verification queue, and disease rule authoring.
-5. **Quality Assurance & Security Audits:**
-   - **27 / 27 Automated Tests Passed (100% success rate)** across client and server.
-   - Full protection against role escalation, unauthorized route access, and malformed payloads.
-6. **Documentation Suite:**
-   - `README.md` (Academic Project Overview & Presentation Highlights)
-   - `docs/ARCHITECTURE.md` (System Architecture & Component Diagrams)
-   - `docs/DATABASE_SCHEMA.md` (PostgreSQL ER Diagram & Table Dictionaries)
-   - `docs/CLINICAL_ASSESSMENT_ENGINE.md` (Triage Logic, Red Flags & Scoring Algorithm)
-   - `docs/DEPLOYMENT_GUIDE.md` (Step-by-step for Neon, Render, and Vercel)
-   - `docs/LOCAL_DEVELOPMENT_GUIDE.md` (Developer Quickstart)
-   - `docs/API_DOCUMENTATION.md` (REST API Specification)
-   - `docs/ADMIN_SETUP_GUIDE.md` (Admin Moderation & Evaluation Guide)
+- **MoHFW India** (`mohfw.gov.in`)
+- **NCVBDC** (`ncvbdc.mohfw.gov.in`) – Dengue, Malaria, Chikungunya
+- **NCDC India** (`ncdc.mohfw.gov.in`) – Typhoid, Cholera, Leptospirosis, Influenza
+- **NTEP** (`tbcindia.mohfw.gov.in`) – Tuberculosis screening & DOTS/Nikshay Poshan
+- **NVHCP** (`nvhcp.mohfw.gov.in`) – Viral Hepatitis & Jaundice
+- **ICMR** (`icmr.gov.in`) – Hypertension, Type 2 Diabetes, Asthma, UTI, AMR
+- **NDMA India** (`ndma.gov.in`) – Heatwave & Heat Stroke Emergency Protocols
+- **NLEM / Jan Aushadhi / CDSCO** (`janaushadhi.gov.in`, `cdsco.gov.in`) – Essential Medicines Reference
+- **World Health Organization (WHO)** (`who.int`) – ORS, CPR, Choking, Snakebite, Migraine, FAST Stroke
+- **OpenStreetMap Overpass & Nominatim** – Live Indian Hospitals, Clinics, Pharmacies & Diagnostic Centres

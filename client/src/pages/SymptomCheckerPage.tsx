@@ -1,60 +1,95 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Stethoscope, 
-  ArrowRight, 
-  ArrowLeft, 
-  CheckCircle2, 
-  AlertTriangle, 
-  ShieldAlert, 
-  Search, 
-  Plus, 
-  Trash2, 
-  Info,
+import {
+  ArrowRight,
+  ArrowLeft,
+  CheckCircle2,
+  Search,
+  Trash2,
   HeartPulse,
-  Clock,
-  Sparkles
+  HelpCircle,
 } from 'lucide-react';
 import { Button } from '../components/common/Button';
 import { Card } from '../components/common/Card';
 import { Badge } from '../components/common/Badge';
 import { Alert } from '../components/common/Alert';
+import { Skeleton } from '../components/common/Skeleton';
 import { SYMPTOM_CATALOG, BODY_AREAS } from '../data/symptomCatalog';
-import { UserSymptomInput, AssessmentRequest, AssessmentResult } from '@careconnect/shared';
+import {
+  Symptom,
+  UserSymptomInput,
+  FollowUpAnswer,
+  AssessmentRequest,
+  AssessmentResult,
+} from '@careconnect/shared';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 
 export const SymptomCheckerPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { t } = useLanguage();
 
+  const [catalog, setCatalog] = useState<Symptom[]>(SYMPTOM_CATALOG);
+  const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(true);
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Step 1: Demographics & Medical History
+  // Step 1: Profile & Risk Context
   const [age, setAge] = useState<number>(user?.age || 28);
-  const [gender, setGender] = useState<'male' | 'female' | 'other' | 'prefer_not_to_say'>('prefer_not_to_say');
-  const [selectedConditions, setSelectedConditions] = useState<string[]>([]);
-  const [allergiesText, setAllergiesText] = useState<string>('');
-  const [medicationsText, setMedicationsText] = useState<string>('');
+  const [gender, setGender] = useState<'male' | 'female' | 'other' | 'prefer_not_to_say'>(
+    user?.gender || 'prefer_not_to_say'
+  );
+  const [selectedConditions, setSelectedConditions] = useState<string[]>(user?.medicalHistory || []);
+  const [allergiesText, setAllergiesText] = useState<string>((user?.allergies || []).join(', '));
+  const [medicationsText, setMedicationsText] = useState<string>((user?.currentMedications || []).join(', '));
 
-  // Step 2: Symptom Selection
+  // Step 2: Symptoms
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedBodyArea, setSelectedBodyArea] = useState<string>('all');
   const [selectedSymptoms, setSelectedSymptoms] = useState<UserSymptomInput[]>([]);
 
-  // Step 3: Additional Notes
+  // Step 3: Follow-up answers & notes
+  const [followUpAnswers, setFollowUpAnswers] = useState<Record<string, string>>({});
   const [additionalNotes, setAdditionalNotes] = useState<string>('');
+
+  // Load real symptom catalog from backend API
+  useEffect(() => {
+    const fetchSymptoms = async () => {
+      try {
+        const res = await api.get<Symptom[]>('/symptoms');
+        if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+          setCatalog(res.data);
+        }
+      } finally {
+        setIsLoadingCatalog(false);
+      }
+    };
+    fetchSymptoms();
+  }, []);
+
+  // Sync user profile fields once AuthContext finishes loading
+  useEffect(() => {
+    if (user) {
+      if (user.age) setAge(user.age);
+      if (user.gender) setGender(user.gender);
+      if (user.medicalHistory && user.medicalHistory.length > 0) setSelectedConditions(user.medicalHistory);
+      if (user.allergies && user.allergies.length > 0) setAllergiesText(user.allergies.join(', '));
+      if (user.currentMedications && user.currentMedications.length > 0)
+        setMedicationsText(user.currentMedications.join(', '));
+    }
+  }, [user]);
 
   const commonConditions = [
     'Diabetes (Type 1 or 2)',
     'Hypertension (High BP)',
     'Asthma / COPD',
     'Heart Disease',
-    'Kidney Disease',
-    'Thyroid Disorder',
-    'None of the above'
+    'Kidney / Liver Disease',
+    'Pregnancy',
+    'None of the above',
   ];
 
   const handleConditionToggle = (cond: string) => {
@@ -92,12 +127,23 @@ export const SymptomCheckerPage: React.FC = () => {
     );
   };
 
-  const filteredCatalog = SYMPTOM_CATALOG.filter((s) => {
+  const filteredCatalog = catalog.filter((s) => {
     const matchesArea = selectedBodyArea === 'all' || s.bodyArea === selectedBodyArea;
     const matchesQuery =
       s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       s.description.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesArea && matchesQuery;
+  });
+
+  // Build contextual follow-up questions only for selected symptoms
+  const relevantFollowUps = selectedSymptoms.flatMap((sel) => {
+    const sym = catalog.find((c) => c.id === sel.symptomId);
+    return (sym?.commonQuestions || []).map((question) => ({
+      key: `${sel.symptomId}::${question}`,
+      symptomId: sel.symptomId,
+      symptomName: sel.symptomName,
+      question,
+    }));
   });
 
   const handleNext = () => {
@@ -121,22 +167,33 @@ export const SymptomCheckerPage: React.FC = () => {
 
   const handleBack = () => {
     setError(null);
-    if (currentStep > 1) {
-      setCurrentStep(currentStep - 1);
-    }
+    if (currentStep > 1) setCurrentStep(currentStep - 1);
   };
 
   const handleSubmit = async () => {
     setError(null);
     setIsSubmitting(true);
 
+    const formattedFollowUps: FollowUpAnswer[] = relevantFollowUps
+      .filter((q) => followUpAnswers[q.key])
+      .map((q) => ({
+        symptomId: q.symptomId,
+        question: q.question,
+        answer: followUpAnswers[q.key],
+      }));
+
     const payload: AssessmentRequest = {
       age,
       gender,
       symptoms: selectedSymptoms,
-      preExistingConditions: selectedConditions,
-      allergies: allergiesText ? allergiesText.split(',').map((a) => a.trim()) : [],
-      currentMedications: medicationsText ? medicationsText.split(',').map((m) => m.trim()) : [],
+      followUpAnswers: formattedFollowUps,
+      preExistingConditions: selectedConditions.filter((c) => c !== 'None of the above'),
+      allergies: allergiesText
+        ? allergiesText.split(',').map((a) => a.trim()).filter(Boolean)
+        : [],
+      currentMedications: medicationsText
+        ? medicationsText.split(',').map((m) => m.trim()).filter(Boolean)
+        : [],
       additionalNotes,
     };
 
@@ -145,7 +202,6 @@ export const SymptomCheckerPage: React.FC = () => {
       setIsSubmitting(false);
 
       if (res.success && res.data) {
-        // Navigate to result view passing the result object
         navigate('/checker/results', { state: { result: res.data } });
       } else {
         setError(res.message || 'Unable to complete clinical evaluation. Please try again.');
@@ -158,64 +214,44 @@ export const SymptomCheckerPage: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
-      {/* Header */}
       <div className="text-center space-y-2">
-        <Badge variant="teal">CareConnect Guided Triage</Badge>
+        <Badge variant="teal">MoHFW / NCDC / ICMR / WHO Rule Engine v2.0</Badge>
         <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
-          Symptom Assessment Questionnaire
+          {t('checker.title')}
         </h1>
         <p className="text-sm text-slate-500 max-w-xl mx-auto">
-          Answer a few structured questions to receive transparent preliminary clinical insights and verified facility guidance.
+          Guided symptom triage with active medication/allergy safety checks and red-flag emergency protection.
         </p>
       </div>
 
-      {/* Stepper Bar */}
+      {/* Stepper */}
       <div className="grid grid-cols-4 gap-2 sm:gap-4 max-w-2xl mx-auto">
         {[
-          { step: 1, label: 'Profile' },
+          { step: 1, label: 'Profile & Meds' },
           { step: 2, label: 'Symptoms' },
-          { step: 3, label: 'Severity' },
+          { step: 3, label: 'Follow-ups' },
           { step: 4, label: 'Review' },
         ].map((item) => (
           <div key={item.step} className="text-center">
-            <div
-              className={`h-2 rounded-full mb-2 transition-all ${
-                currentStep >= item.step ? 'bg-brand-700' : 'bg-slate-200'
-              }`}
-            />
-            <span
-              className={`text-[11px] font-bold ${
-                currentStep === item.step
-                  ? 'text-brand-800'
-                  : currentStep > item.step
-                  ? 'text-slate-700'
-                  : 'text-slate-400'
-              }`}
-            >
+            <div className={`h-2 rounded-full mb-2 transition-all ${currentStep >= item.step ? 'bg-brand-700' : 'bg-slate-200'}`} />
+            <span className={`text-[11px] font-bold ${currentStep === item.step ? 'text-brand-800' : currentStep > item.step ? 'text-slate-700' : 'text-slate-400'}`}>
               Step {item.step}: {item.label}
             </span>
           </div>
         ))}
       </div>
 
-      {/* Always-visible Non-Diagnostic Advisory */}
-      <Alert
-        type="info"
-        message="This symptom evaluation is not a diagnosis. If experiencing severe chest pain, sudden difficulty breathing, or stroke symptoms, please call 112 immediately."
-      />
+      <Alert type="info" message={t('checker.disclaimer')} />
+      {error && <Alert type="error" title="Action Required" message={error} />}
 
-      {error && (
-        <Alert type="error" title="Action Required" message={error} />
-      )}
-
-      {/* ======================================================== */}
-      {/* STEP 1: Demographics & Medical History */}
-      {/* ======================================================== */}
+      {/* STEP 1 */}
       {currentStep === 1 && (
         <Card className="p-6 sm:p-8 space-y-6">
           <div className="pb-4 border-b border-slate-100">
             <h2 className="text-xl font-bold text-slate-900">Step 1: Patient Profile & Health Context</h2>
-            <p className="text-xs text-slate-500">Age and pre-existing conditions help determine vulnerability and triage urgency.</p>
+            <p className="text-xs text-slate-500">
+              Your conditions, allergies, and current medicines trigger active clinical safety cross-checks.
+            </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
@@ -235,13 +271,14 @@ export const SymptomCheckerPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label htmlFor="gender-select" className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Biological Sex / Gender (Optional)
               </label>
               <select
+                id="gender-select"
                 value={gender}
                 onChange={(e) => setGender(e.target.value as any)}
-                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 bg-white"
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 bg-white"
               >
                 <option value="prefer_not_to_say">Prefer not to say</option>
                 <option value="male">Male</option>
@@ -253,7 +290,7 @@ export const SymptomCheckerPage: React.FC = () => {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-2">
-              Known Pre-existing Medical Conditions (Select all that apply)
+              Pre-existing Conditions (Triggers Risk Cross-Checks)
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
               {commonConditions.map((cond) => {
@@ -280,26 +317,26 @@ export const SymptomCheckerPage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Known Drug / Food Allergies (Optional)
+                Known Drug / Food Allergies (Comma-separated)
               </label>
               <input
                 type="text"
-                placeholder="e.g. Penicillin, Peanuts, Sulfa"
+                placeholder="e.g. Penicillin, Sulfa, Aspirin"
                 value={allergiesText}
                 onChange={(e) => setAllergiesText(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm"
               />
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Current Daily Medications (Optional)
+                Current Medications Taken (Comma-separated)
               </label>
               <input
                 type="text"
-                placeholder="e.g. Metformin, Amlodipine"
+                placeholder="e.g. Metformin, Ibuprofen, Amlodipine"
                 value={medicationsText}
                 onChange={(e) => setMedicationsText(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm"
               />
             </div>
           </div>
@@ -312,34 +349,28 @@ export const SymptomCheckerPage: React.FC = () => {
         </Card>
       )}
 
-      {/* ======================================================== */}
-      {/* STEP 2: Symptom Selection & Body Filter */}
-      {/* ======================================================== */}
+      {/* STEP 2 */}
       {currentStep === 2 && (
         <Card className="p-6 sm:p-8 space-y-6">
           <div className="pb-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <h2 className="text-xl font-bold text-slate-900">Step 2: What symptoms are you experiencing?</h2>
-              <p className="text-xs text-slate-500">Filter by body region or search directly. Selected: {selectedSymptoms.length}</p>
+              <p className="text-xs text-slate-500">Catalog size: {catalog.length} clinical symptoms. Red flags trigger immediate 112/108 advice.</p>
             </div>
-            {selectedSymptoms.length > 0 && (
-              <Badge variant="teal">{selectedSymptoms.length} Selected</Badge>
-            )}
+            {selectedSymptoms.length > 0 && <Badge variant="teal">{selectedSymptoms.length} Selected</Badge>}
           </div>
 
-          {/* Search bar */}
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search symptom by name (e.g. cough, fever, chest pain, rash)..."
+              placeholder="Search symptom by name or description (e.g. cough, fever, jaundice, burning urination)..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20"
             />
           </div>
 
-          {/* Body Area Filters */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
             {BODY_AREAS.map((area) => (
               <button
@@ -347,9 +378,7 @@ export const SymptomCheckerPage: React.FC = () => {
                 type="button"
                 onClick={() => setSelectedBodyArea(area.id)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-                  selectedBodyArea === area.id
-                    ? 'bg-brand-700 text-white'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  selectedBodyArea === area.id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
                 {area.label}
@@ -357,7 +386,6 @@ export const SymptomCheckerPage: React.FC = () => {
             ))}
           </div>
 
-          {/* Selected Symptoms Pills Bar */}
           {selectedSymptoms.length > 0 && (
             <div className="p-3 rounded-xl bg-brand-50/70 border border-brand-200/60 space-y-1.5">
               <span className="text-[11px] font-bold text-brand-900 uppercase tracking-wider block">
@@ -367,7 +395,7 @@ export const SymptomCheckerPage: React.FC = () => {
                 {selectedSymptoms.map((s) => (
                   <span
                     key={s.symptomId}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-brand-300 text-brand-900 text-xs font-semibold shadow-2xs"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-brand-300 text-brand-900 text-xs font-semibold"
                   >
                     <span>{s.symptomName}</span>
                     <button
@@ -383,50 +411,51 @@ export const SymptomCheckerPage: React.FC = () => {
             </div>
           )}
 
-          {/* Symptom Cards Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[360px] overflow-y-auto pr-1">
-            {filteredCatalog.map((symptom) => {
-              const isSelected = selectedSymptoms.some((s) => s.symptomId === symptom.id);
-              return (
-                <div
-                  key={symptom.id}
-                  onClick={() => handleSymptomToggle(symptom.id, symptom.name)}
-                  className={`p-3.5 rounded-xl border text-left cursor-pointer transition-all flex flex-col justify-between ${
-                    isSelected
-                      ? 'bg-brand-50 border-brand-500 shadow-xs ring-1 ring-brand-500'
-                      : symptom.isRedFlag
-                      ? 'bg-rose-50/40 border-rose-200 hover:bg-rose-50'
-                      : 'bg-white border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <h4 className="font-bold text-xs text-slate-900">{symptom.name}</h4>
-                      {symptom.isRedFlag ? (
-                        <span className="px-1.5 py-0.5 rounded text-[10px] bg-rose-600 text-white font-bold shrink-0">
-                          Red Flag
-                        </span>
-                      ) : (
-                        <span className="text-[10px] text-slate-400 uppercase font-semibold">
-                          {symptom.bodyArea}
-                        </span>
-                      )}
+          {isLoadingCatalog ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Skeleton className="h-24 w-full" count={4} />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[380px] overflow-y-auto pr-1">
+              {filteredCatalog.map((symptom) => {
+                const isSelected = selectedSymptoms.some((s) => s.symptomId === symptom.id);
+                return (
+                  <div
+                    key={symptom.id}
+                    onClick={() => handleSymptomToggle(symptom.id, symptom.name)}
+                    className={`p-3.5 rounded-xl border text-left cursor-pointer transition-all flex flex-col justify-between ${
+                      isSelected
+                        ? 'bg-brand-50 border-brand-500 shadow-xs ring-1 ring-brand-500'
+                        : symptom.isRedFlag
+                        ? 'bg-rose-50/50 border-rose-200 hover:bg-rose-50'
+                        : 'bg-white border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <h4 className="font-bold text-xs text-slate-900">{symptom.name}</h4>
+                        {symptom.isRedFlag ? (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] bg-rose-600 text-white font-bold shrink-0">
+                            Red Flag
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-slate-400 uppercase font-semibold shrink-0">
+                            {symptom.bodyArea}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 leading-relaxed">{symptom.description}</p>
                     </div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed">{symptom.description}</p>
+                    <div className="pt-2 text-right">
+                      <span className={`text-[11px] font-bold ${isSelected ? 'text-brand-700' : 'text-slate-400'}`}>
+                        {isSelected ? '✓ Selected' : '+ Select'}
+                      </span>
+                    </div>
                   </div>
-                  <div className="pt-2 text-right">
-                    <span
-                      className={`text-[11px] font-bold ${
-                        isSelected ? 'text-brand-700' : 'text-slate-400'
-                      }`}
-                    >
-                      {isSelected ? '✓ Selected' : '+ Select'}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
 
           <div className="pt-4 flex items-center justify-between border-t border-slate-100">
             <Button variant="outline" onClick={handleBack} icon={<ArrowLeft className="w-4 h-4" />}>
@@ -439,14 +468,12 @@ export const SymptomCheckerPage: React.FC = () => {
         </Card>
       )}
 
-      {/* ======================================================== */}
-      {/* STEP 3: Severity, Duration & Progression */}
-      {/* ======================================================== */}
+      {/* STEP 3 */}
       {currentStep === 3 && (
         <Card className="p-6 sm:p-8 space-y-6">
           <div className="pb-4 border-b border-slate-100">
-            <h2 className="text-xl font-bold text-slate-900">Step 3: Symptom Duration & Progression</h2>
-            <p className="text-xs text-slate-500">Provide details for each reported symptom to fine-tune clinical accuracy.</p>
+            <h2 className="text-xl font-bold text-slate-900">Step 3: Severity, Duration & Clinical Follow-Ups</h2>
+            <p className="text-xs text-slate-500">Provide duration and answer targeted follow-up questions for your selected symptoms.</p>
           </div>
 
           <div className="space-y-4">
@@ -469,50 +496,41 @@ export const SymptomCheckerPage: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {/* Severity */}
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                      Severity
-                    </label>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Severity</label>
                     <select
                       value={symptom.severity}
                       onChange={(e) => updateSymptomField(symptom.symptomId, 'severity', e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-brand-500"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
                     >
-                      <option value="mild">Mild (Noticeable but does not restrict normal activity)</option>
-                      <option value="moderate">Moderate (Interferes with work or daily routines)</option>
-                      <option value="severe">Severe (Incapacitating or deeply distressing)</option>
+                      <option value="mild">Mild (Manageable)</option>
+                      <option value="moderate">Moderate (Affects routine)</option>
+                      <option value="severe">Severe (Intense / distressing)</option>
                     </select>
                   </div>
 
-                  {/* Duration in Days */}
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                      Duration (Days)
-                    </label>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Duration (Days)</label>
                     <input
                       type="number"
                       min="1"
-                      max="180"
+                      max="365"
                       value={symptom.durationDays}
                       onChange={(e) => updateSymptomField(symptom.symptomId, 'durationDays', parseInt(e.target.value) || 1)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-brand-500"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
                     />
                   </div>
 
-                  {/* Progression */}
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                      Progression Trend
-                    </label>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Progression</label>
                     <select
                       value={symptom.progression}
                       onChange={(e) => updateSymptomField(symptom.symptomId, 'progression', e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-brand-500"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
                     >
-                      <option value="improving">Improving over time</option>
+                      <option value="improving">Improving</option>
                       <option value="stable">Stable / Unchanged</option>
-                      <option value="worsening">Actively worsening</option>
+                      <option value="worsening">Worsening</option>
                     </select>
                   </div>
                 </div>
@@ -520,16 +538,52 @@ export const SymptomCheckerPage: React.FC = () => {
             ))}
           </div>
 
+          {/* Dynamic Follow-up Questions */}
+          {relevantFollowUps.length > 0 && (
+            <div className="p-4 rounded-2xl bg-medical-50/60 border border-medical-200 space-y-3">
+              <div className="flex items-center gap-2 text-medical-900 font-bold text-xs">
+                <HelpCircle className="w-4 h-4 text-medical-600" />
+                <span>Targeted Follow-up Questions for Your Selected Symptoms</span>
+              </div>
+              <div className="space-y-3">
+                {relevantFollowUps.map((fq) => (
+                  <div key={fq.key} className="bg-white p-3 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-brand-700 block">{fq.symptomName}</span>
+                      <span className="font-medium text-slate-800">{fq.question}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {['Yes', 'No', 'Unsure'].map((ans) => (
+                        <button
+                          key={ans}
+                          type="button"
+                          onClick={() => setFollowUpAnswers((prev) => ({ ...prev, [fq.key]: ans }))}
+                          className={`px-3 py-1 rounded-lg font-semibold transition-all ${
+                            followUpAnswers[fq.key] === ans
+                              ? 'bg-brand-700 text-white'
+                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          }`}
+                        >
+                          {ans}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Additional Observations or Triggers (Optional)
+              Custom Symptom Description or Additional Observations (Optional)
             </label>
             <textarea
               rows={2}
-              placeholder="e.g. Cough worsens after lying flat, or fever spikes every evening..."
+              placeholder="e.g. Fever spikes every evening, or exposed to stagnant rainwater..."
               value={additionalNotes}
               onChange={(e) => setAdditionalNotes(e.target.value)}
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm"
             />
           </div>
 
@@ -544,37 +598,31 @@ export const SymptomCheckerPage: React.FC = () => {
         </Card>
       )}
 
-      {/* ======================================================== */}
-      {/* STEP 4: Review & Final Submission */}
-      {/* ======================================================== */}
+      {/* STEP 4 */}
       {currentStep === 4 && (
         <Card className="p-6 sm:p-8 space-y-6">
           <div className="pb-4 border-b border-slate-100">
             <h2 className="text-xl font-bold text-slate-900">Step 4: Review Your Health Submission</h2>
-            <p className="text-xs text-slate-500">Confirm all details before running the clinical assessment engine.</p>
+            <p className="text-xs text-slate-500">Confirm all details before running the clinical rule engine.</p>
           </div>
 
           <div className="space-y-4 text-xs">
-            {/* Demographics Review */}
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
-              <span className="font-bold text-slate-900">Patient Demographics & History:</span>
-              <p className="text-slate-600">
-                Age: <strong>{age} years</strong> | Gender: <strong>{gender}</strong>
-              </p>
-              <p className="text-slate-600">
-                Pre-existing: <strong>{selectedConditions.length > 0 ? selectedConditions.join(', ') : 'None specified'}</strong>
-              </p>
+              <span className="font-bold text-slate-900">Patient Context:</span>
+              <p className="text-slate-600">Age: <strong>{age} years</strong> | Gender: <strong>{gender}</strong></p>
+              <p className="text-slate-600">Conditions: <strong>{selectedConditions.length > 0 ? selectedConditions.join(', ') : 'None'}</strong></p>
+              {allergiesText && <p className="text-slate-600">Allergies: <strong>{allergiesText}</strong></p>}
+              {medicationsText && <p className="text-slate-600">Medications: <strong>{medicationsText}</strong></p>}
             </div>
 
-            {/* Symptoms Review */}
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
-              <span className="font-bold text-slate-900">Symptoms to Evaluate ({selectedSymptoms.length}):</span>
+              <span className="font-bold text-slate-900">Symptoms ({selectedSymptoms.length}):</span>
               <ul className="space-y-1.5">
                 {selectedSymptoms.map((s) => (
                   <li key={s.symptomId} className="flex items-center justify-between bg-white p-2 rounded-lg border border-slate-200">
                     <span className="font-semibold text-slate-800">{s.symptomName}</span>
                     <span className="text-slate-500">
-                      Severity: <strong>{s.severity}</strong> | {s.durationDays} days | Trend: {s.progression}
+                      {s.severity} • {s.durationDays}d • {s.progression}
                     </span>
                   </li>
                 ))}
@@ -582,9 +630,8 @@ export const SymptomCheckerPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Final Legal Consent */}
           <div className="p-4 rounded-xl bg-brand-50/70 border border-brand-200 text-xs text-brand-900 leading-relaxed">
-            By clicking <strong>"Generate Clinical Assessment"</strong>, you acknowledge that CareConnect provides preliminary educational insights and triage recommendations. It is not an automated medical diagnostic tool and does not provide prescription medications.
+            By clicking <strong>"Generate Clinical Assessment"</strong>, you confirm that CareConnect provides preliminary educational triage grounded in MoHFW/NCDC/ICMR/WHO rules and is not a medical diagnosis or prescription.
           </div>
 
           <div className="pt-4 flex items-center justify-between border-t border-slate-100">

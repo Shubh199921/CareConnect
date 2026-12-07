@@ -5,13 +5,15 @@
 export const APP_CONFIG = {
   APP_NAME: 'CareConnect',
   TAGLINE: 'Smart Symptom-Based Healthcare Assistance & Facility Recommendation',
-  VERSION: '1.0.0',
+  VERSION: '2.0.0',
   DEFAULT_COUNTRY: 'India',
   DEFAULT_EMERGENCY_NUMBER: '112',
   AMBULANCE_NUMBER: '108',
+  HEALTH_HELPLINE: '104',
   WOMEN_HELPLINE: '1091',
+  TELE_MANAS: '14416',
   DEFAULT_MAP_CENTER: {
-    lat: 18.5204, // Pune default coordinates
+    lat: 18.5204,
     lng: 73.8567,
     zoom: 13
   }
@@ -72,7 +74,9 @@ export type SymptomCategory =
   | 'gastrointestinal'
   | 'musculoskeletal'
   | 'dermatological'
-  | 'ent';
+  | 'ent'
+  | 'urological'
+  | 'ophthalmological';
 
 export interface Symptom {
   id: string;
@@ -93,10 +97,17 @@ export interface UserSymptomInput {
   notes?: string;
 }
 
+export interface FollowUpAnswer {
+  symptomId: string;
+  question: string;
+  answer: string;
+}
+
 export interface AssessmentRequest {
   age: number;
   gender?: 'male' | 'female' | 'other' | 'prefer_not_to_say';
   symptoms: UserSymptomInput[];
+  followUpAnswers?: FollowUpAnswer[];
   preExistingConditions?: string[];
   allergies?: string[];
   currentMedications?: string[];
@@ -104,15 +115,22 @@ export interface AssessmentRequest {
 }
 
 export type TriageUrgency =
-  | 'emergency' // Requires immediate 112 / Emergency Room visit
-  | 'urgent'    // Requires urgent clinical consultation within 12-24 hours
-  | 'routine'   // Routine doctor visit recommended
-  | 'self_care';// Safe non-pharmacological monitoring & hydration
+  | 'emergency'
+  | 'urgent'
+  | 'routine'
+  | 'self_care';
+
+export interface SafetyWarning {
+  severity: 'critical' | 'caution';
+  title: string;
+  message: string;
+  source: string;
+}
 
 export interface ConditionMatch {
   diseaseId: string;
   diseaseName: string;
-  matchScore: number; // 0 to 100 based on verified rule matrix
+  matchScore: number;
   matchedSymptoms: string[];
   overview: string;
   precautions: string[];
@@ -131,6 +149,7 @@ export interface AssessmentResult {
     number: string;
   }[];
   summary: string;
+  safetyWarnings: SafetyWarning[];
   possibleConditions: ConditionMatch[];
   generalPrecautions: string[];
   warningSignsToMonitor: string[];
@@ -153,6 +172,7 @@ export interface Coordinates {
 
 export interface HealthcareFacility {
   id: string;
+  externalOsmId?: string;
   name: string;
   type: FacilityType;
   address: string;
@@ -165,7 +185,7 @@ export interface HealthcareFacility {
   openingHours?: string;
   isOpen24Hours: boolean;
   isVerified: boolean;
-  source: 'OpenStreetMap' | 'AdminVerified' | 'CommunityReported' | 'DemoDataset';
+  source: 'OpenStreetMap' | 'AdminVerified' | 'CommunityReported';
   lastVerifiedDate?: string;
   distanceKm?: number;
   servicesAvailable?: string[];
@@ -201,17 +221,18 @@ export interface Doctor {
   availableDays: string[];
   isVerified: boolean;
   registrationNumber?: string;
+  verificationSource?: string;
 }
 
 // ------------------------------------------
-// Health Library & Article Types
+// Health Library, Medicine & First Aid Types
 // ------------------------------------------
 
 export interface HealthArticle {
   id: string;
   title: string;
   slug: string;
-  category: 'seasonal' | 'infectious' | 'general' | 'preventive' | 'nutrition' | 'first_aid';
+  category: 'seasonal' | 'infectious' | 'general' | 'preventive' | 'nutrition' | 'hygiene' | 'first_aid';
   summary: string;
   content: string;
   author: string;
@@ -241,6 +262,47 @@ export interface DiseaseInfo {
   }[];
   reviewedBy: string;
   lastReviewedDate: string;
+}
+
+export interface MedicineInfo {
+  id: string;
+  genericName: string;
+  category: string;
+  activeIngredient: string;
+  generalPurpose: string;
+  commonPrecautions: string[];
+  possibleSideEffects: string[];
+  storageInfo: string;
+  prescriptionStatus: 'Prescription Only (Schedule H/H1)' | 'Over-the-Counter (OTC)' | 'Restricted / Consult Physician';
+  relatedConditions: string[];
+  sourceName: string;
+  sourceUrl: string;
+  lastReviewedDate: string;
+}
+
+export interface FirstAidProtocol {
+  id: string;
+  title: string;
+  category: string;
+  urgencyLevel: 'critical' | 'urgent';
+  summary: string;
+  doSteps: string[];
+  dontSteps: string[];
+  whenToCallEmergency: string;
+  sourceName: string;
+  sourceUrl: string;
+  lastReviewedDate: string;
+}
+
+export interface FeedbackReportItem {
+  id: string;
+  type: 'facility_correction' | 'content_correction' | 'bug_report' | 'general';
+  subject: string;
+  message: string;
+  targetEntityId?: string;
+  status: 'PENDING' | 'REVIEWED' | 'RESOLVED';
+  resolution?: string;
+  createdAt: string;
 }
 
 // ------------------------------------------

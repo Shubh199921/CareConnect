@@ -72,10 +72,10 @@ This guide provides step-by-step instructions for deploying CareConnect to produ
    - Select your CareConnect GitHub repository.
 2. **Project Settings:**
    - **Framework Preset:** `Vite`
-   - **Root Directory:** Click Edit and select `client`
-   - **Build Command:** `npm run build`
-   - **Output Directory:** `dist`
+   - **Root Directory:** Leave as `.` *(repository root, so npm workspaces resolve `@careconnect/shared`)*
    - **Install Command:** `npm install`
+   - **Build Command:** `npm run build --workspace=shared && npm run build --workspace=client`
+   - **Output Directory:** `client/dist`
 3. **Environment Variables on Vercel:**
    - `VITE_API_URL`: *(Your live Render backend URL, e.g. `https://careconnect-api.onrender.com/api`)*
 4. **Deploy:**

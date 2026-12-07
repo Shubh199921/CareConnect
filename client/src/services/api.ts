@@ -14,7 +14,7 @@ class ApiClient {
     return headers;
   }
 
-  async request<T>(endpoint: string, options: RequestInit = {}): Promise<ApiResponse<T>> {
+  async request<T>(endpoint: string, options: RequestInit = {}): Promise<ApiResponse<T> & { meta?: any }> {
     const url = `${API_BASE_URL}${endpoint}`;
     const config: RequestInit = {
       ...options,
@@ -29,14 +29,18 @@ class ApiClient {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || `API error with status ${response.status}`);
+        return {
+          success: false,
+          message: data.message || `API error with status ${response.status}`,
+          errors: data.errors,
+        };
       }
       return data;
     } catch (err: any) {
       console.error(`API Fetch Error on ${endpoint}:`, err);
       return {
         success: false,
-        message: err.message || 'An unexpected network error occurred.',
+        message: err.message || 'Unable to connect to CareConnect API server.',
       };
     }
   }
@@ -55,6 +59,13 @@ class ApiClient {
   put<T>(endpoint: string, body: any) {
     return this.request<T>(endpoint, {
       method: 'PUT',
+      body: JSON.stringify(body),
+    });
+  }
+
+  patch<T>(endpoint: string, body: any = {}) {
+    return this.request<T>(endpoint, {
+      method: 'PATCH',
       body: JSON.stringify(body),
     });
   }

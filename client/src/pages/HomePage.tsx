@@ -1,53 +1,72 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { 
-  Stethoscope, 
-  MapPin, 
-  ShieldAlert, 
-  BookOpen, 
-  CheckCircle2, 
-  ArrowRight, 
-  Building2, 
-  Pill, 
-  Microscope, 
-  ChevronDown, 
-  HelpCircle, 
-  PhoneCall, 
-  Award, 
+import {
+  Stethoscope,
+  MapPin,
+  ShieldAlert,
+  BookOpen,
+  ArrowRight,
+  Building2,
+  ChevronDown,
   Sparkles,
-  Search,
-  ExternalLink
+  Pill,
 } from 'lucide-react';
 import { Button } from '../components/common/Button';
 import { Card } from '../components/common/Card';
 import { Badge } from '../components/common/Badge';
 import { Alert } from '../components/common/Alert';
-import { BRAND_CONFIG } from '../constants/branding';
-import { MOCK_ARTICLES, MOCK_FACILITIES } from '../data/mockData';
+import { Skeleton } from '../components/common/Skeleton';
+import { useLanguage } from '../context/LanguageContext';
+import { HealthArticle, HealthcareFacility } from '@careconnect/shared';
+import { api } from '../services/api';
 
 export const HomePage: React.FC = () => {
+  const { t } = useLanguage();
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [articles, setArticles] = useState<HealthArticle[]>([]);
+  const [facilities, setFacilities] = useState<HealthcareFacility[]>([]);
+  const [isLoadingContent, setIsLoadingContent] = useState(true);
+
+  useEffect(() => {
+    const fetchLivePreview = async () => {
+      try {
+        const [artRes, facRes] = await Promise.all([
+          api.get<HealthArticle[]>('/articles'),
+          api.get<HealthcareFacility[]>('/facilities?lat=18.5204&lng=73.8567&radiusKm=6'),
+        ]);
+        if (artRes.success && Array.isArray(artRes.data)) {
+          setArticles(artRes.data.slice(0, 2));
+        }
+        if (facRes.success && Array.isArray(facRes.data)) {
+          setFacilities(facRes.data.slice(0, 3));
+        }
+      } finally {
+        setIsLoadingContent(false);
+      }
+    };
+    fetchLivePreview();
+  }, []);
 
   const faqs = [
     {
-      q: 'Is CareConnect a replacement for consulting an actual doctor?',
-      a: 'Absolutely not. CareConnect is strictly a non-diagnostic digital assistance and healthcare discovery tool. It provides preliminary, evidence-grounded health information and directs users to appropriate healthcare facilities. It does not prescribe medicines or deliver medical diagnoses.'
+      q: 'Why use CareConnect instead of a general AI chatbot like ChatGPT?',
+      a: 'General AI chatbots are probabilistic text generators that can hallucinate drug dosages, give inconsistent urgency advice, and send sensitive health data to external servers. CareConnect uses a deterministic, auditable clinical rule matrix grounded in Government of India (MoHFW, NCVBDC, NCDC, NTEP, ICMR) & WHO guidelines, enforces hard-coded 112/108 red-flag emergency overrides, checks active medication/allergy risks (such as NSAID bleeding warnings in dengue), and links directly to live OpenStreetMap hospitals and pharmacies.'
     },
     {
-      q: 'How does the symptom assessment engine work?',
-      a: 'The engine uses a transparent, rule-based clinical evaluation matrix grounded in reviewed guidelines from health organizations like WHO, MoHFW, and ICMR. It evaluates symptom combinations, duration, and severity to calculate correlation scores, highlighting red flags and appropriate medical specialties.'
+      q: 'Where does CareConnect source its disease and medicine information?',
+      a: 'Every disease profile, symptom rule, prevention advisory, first-aid guide, and essential medicine card references official public-health authorities including the Ministry of Health & Family Welfare (MoHFW India), NCDC, NCVBDC, NTEP, ICMR, NDMA, Jan Aushadhi / NLEM, and the World Health Organization (WHO).'
     },
     {
-      q: 'What should I do if I am having a medical emergency?',
-      a: 'If you or someone around you experiences life-threatening symptoms (such as crushing chest pain, sudden difficulty breathing, stroke symptoms, or severe uncontrolled bleeding), do not wait for online tools. Immediately call National Emergency 112 or Ambulance 108, or proceed to the nearest emergency hospital.'
+      q: 'Is CareConnect a medical diagnosis tool?',
+      a: 'No. CareConnect is strictly a preliminary, non-diagnostic triage and healthcare discovery platform. It never prescribes medications or replaces consultation with a licensed physician.'
     },
     {
-      q: 'How are nearby healthcare facilities discovered?',
-      a: 'CareConnect integrates OpenStreetMap and verified healthcare listings to locate hospitals, clinics, 24/7 pharmacies, and diagnostic laboratories in your area. You can search by city, area, or category, with clear verification badges.'
+      q: 'How does the Nearby Healthcare Finder get real hospitals across India?',
+      a: 'It combines Admin-verified database listings with live OpenStreetMap Overpass API and Nominatim geocoding. Enter any city, locality, or PIN code in India (or share GPS permission) to discover real nearby hospitals, clinics, pharmacies, and diagnostic centres.'
     },
     {
-      q: 'Is my personal health data private and secure?',
-      a: 'Yes. We practice strict data minimization. You can perform assessments without storing unnecessary personal identifiers. Health data is never sold or transmitted to unauthorized external commercial AI models.'
+      q: 'Can users report incorrect hospital hours or submit corrections?',
+      a: 'Yes. Every facility detail view and the Care & Medicines hub includes a "Report Info / Correction" workflow that routes directly to the Admin moderation queue.'
     }
   ];
 
@@ -57,57 +76,52 @@ export const HomePage: React.FC = () => {
       <section className="relative overflow-hidden bg-gradient-to-b from-brand-50/70 via-white to-slate-50 pt-12 sm:pt-20 pb-16 border-b border-slate-200/60">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-            
-            {/* Left Content */}
             <div className="lg:col-span-7 space-y-6 text-center lg:text-left">
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-brand-100/70 border border-brand-200 text-brand-800 text-xs font-semibold">
                 <Sparkles className="w-3.5 h-3.5 text-brand-700" />
-                <span>Academic Project Initiative • CareConnect v1.0</span>
+                <span>{t('hero.badge')}</span>
               </div>
 
               <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold text-slate-900 tracking-tight leading-[1.15]">
-                Smart Health Insights & <br className="hidden sm:inline" />
+                {t('hero.title1')} <br className="hidden sm:inline" />
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-700 via-brand-600 to-medical-600">
-                  Verified Facility Discovery
+                  {t('hero.title2')}
                 </span>
               </h1>
 
               <p className="text-base sm:text-lg text-slate-600 max-w-2xl leading-relaxed mx-auto lg:mx-0">
-                A centralized digital healthcare assistance platform for preliminary symptom-based guidance, vetted health awareness, and discovery of nearby hospitals, clinics, and pharmacies across India.
+                {t('hero.subtitle')}
               </p>
 
-              {/* Action Buttons */}
               <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3.5 pt-2">
                 <Link to="/checker" className="w-full sm:w-auto">
                   <Button size="lg" variant="primary" icon={<Stethoscope className="w-5 h-5" />} className="w-full sm:w-auto">
-                    Check Your Symptoms
+                    {t('cta.checkSymptoms')}
                   </Button>
                 </Link>
                 <Link to="/facilities" className="w-full sm:w-auto">
                   <Button size="lg" variant="outline" icon={<MapPin className="w-5 h-5" />} className="w-full sm:w-auto">
-                    Find Nearby Healthcare
+                    {t('cta.findHealthcare')}
                   </Button>
                 </Link>
               </div>
 
-              {/* Key Trust Signals */}
               <div className="pt-6 grid grid-cols-3 gap-4 border-t border-slate-200/80 text-left">
                 <div>
-                  <p className="text-xl sm:text-2xl font-bold text-slate-900">100%</p>
-                  <p className="text-xs text-slate-500 font-medium">Non-Diagnostic Safety</p>
+                  <p className="text-xl sm:text-2xl font-bold text-slate-900">22+ / 38+</p>
+                  <p className="text-xs text-slate-500 font-medium">Govt-Cited Conditions & Symptoms</p>
                 </div>
                 <div>
                   <p className="text-xl sm:text-2xl font-bold text-slate-900">112 / 108</p>
-                  <p className="text-xs text-slate-500 font-medium">Emergency Integrated</p>
+                  <p className="text-xs text-slate-500 font-medium">Deterministic Red-Flag Triage</p>
                 </div>
                 <div>
-                  <p className="text-xl sm:text-2xl font-bold text-slate-900">OSM & DB</p>
-                  <p className="text-xs text-slate-500 font-medium">Verified Facilities</p>
+                  <p className="text-xl sm:text-2xl font-bold text-slate-900">All India</p>
+                  <p className="text-xs text-slate-500 font-medium">Live OpenStreetMap Discovery</p>
                 </div>
               </div>
             </div>
 
-            {/* Right Card / Interactive Preview */}
             <div className="lg:col-span-5">
               <div className="relative mx-auto max-w-md">
                 <div className="absolute -inset-1 rounded-3xl bg-gradient-to-r from-brand-400 to-medical-400 opacity-20 blur-xl"></div>
@@ -118,78 +132,59 @@ export const HomePage: React.FC = () => {
                         <Stethoscope className="w-4 h-4" />
                       </div>
                       <div>
-                        <h3 className="font-bold text-sm text-slate-900">Guided Assessment</h3>
-                        <p className="text-[11px] text-slate-400">Rule-based triage engine</p>
+                        <h3 className="font-bold text-sm text-slate-900">Clinical Safety Architecture</h3>
+                        <p className="text-[11px] text-slate-400">Auditable Rule Matrix v2.0</p>
                       </div>
                     </div>
-                    <Badge variant="teal">Triage v1.0</Badge>
+                    <Badge variant="teal">MoHFW / WHO</Badge>
                   </div>
 
-                  <div className="space-y-3">
+                  <div className="space-y-3 text-xs">
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                      <div className="flex justify-between text-xs font-semibold text-slate-700">
-                        <span>Reported Symptoms</span>
-                        <span className="text-brand-700">3 Selected</span>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        <span className="px-2 py-0.5 rounded text-[11px] bg-white border border-slate-200 text-slate-700">Persistent Cough</span>
-                        <span className="px-2 py-0.5 rounded text-[11px] bg-white border border-slate-200 text-slate-700">Mild Fever</span>
-                        <span className="px-2 py-0.5 rounded text-[11px] bg-white border border-slate-200 text-slate-700">Sore Throat</span>
-                      </div>
+                      <span className="font-bold text-slate-800 block">1. Weighted Symptom & Follow-up Matrix</span>
+                      <p className="text-slate-500">Evaluates symptom severity, progression, duration (e.g., cough ≥ 14d NTEP TB screening), and anatomical triggers.</p>
                     </div>
-
-                    <div className="p-3.5 rounded-xl bg-brand-50/70 border border-brand-200/60 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-brand-900">Preliminary Assessment</span>
-                        <Badge variant="blue">Routine Care</Badge>
-                      </div>
-                      <p className="text-xs text-slate-600 leading-relaxed">
-                        Matches common upper respiratory presentation (e.g., Acute Bronchitis / Viral Pharyngitis). Recommend rest and fluid hydration.
-                      </p>
-                      <div className="text-[11px] text-brand-700 font-semibold flex items-center gap-1">
-                        Recommended Specialist: General Physician / Pulmonologist
-                      </div>
+                    <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200/80 space-y-1">
+                      <span className="font-bold text-amber-900 block">2. Active Drug & Comorbidity Cross-Checks</span>
+                      <p className="text-amber-800">Flags high-risk interactions automatically (e.g., NSAID bleeding risk in suspected Dengue, Asthma & Diabetes alerts).</p>
                     </div>
-
-                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2.5">
+                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2">
                       <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                       <p className="text-[11px] text-rose-800 leading-snug">
-                        <strong>Red-Flag Protection:</strong> Any report of acute chest pain or severe breathlessness immediately triggers emergency 112 guidance.
+                        <strong>Zero-Delay Emergency Override:</strong> Chest pain, FAST stroke signs, acute breathlessness, or bleeding trigger immediate 112/108 escalation.
                       </p>
                     </div>
                   </div>
 
                   <Link to="/checker" className="block pt-1">
                     <Button variant="primary" size="md" className="w-full">
-                      Start Assessment Now
+                      {t('cta.checkSymptoms')}
                     </Button>
                   </Link>
                 </Card>
               </div>
             </div>
-
           </div>
         </div>
       </section>
 
-      {/* Emergency Quick Advisory */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <Alert
           type="warning"
-          title="Important Medical Notice"
-          message="CareConnect is built strictly for educational and healthcare discovery purposes. It does not provide medical diagnoses or prescriptions. In any life-threatening condition, call National Emergency 112 or Ambulance 108 immediately."
+          title="Mandatory Medical Disclaimer"
+          message="CareConnect provides preliminary, non-diagnostic health guidance referenced from MoHFW, NCDC, NCVBDC, ICMR, and WHO public-health portals. It never replaces a doctor. Dial 112 or 108 in emergencies."
         />
       </div>
 
-      {/* Feature Highlights Section */}
+      {/* Feature Highlights */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-3xl mx-auto mb-12 space-y-3">
           <Badge variant="teal">Core Capabilities</Badge>
           <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">
-            Comprehensive Digital Healthcare Support
+            Built for Indian Healthcare Accessibility
           </h2>
           <p className="text-sm sm:text-base text-slate-500">
-            CareConnect brings symptom evaluation, disease literature, and local healthcare discovery into one unified, patient-centric ecosystem.
+            Multilingual (English, Hindi, Marathi), deterministic triage, essential medicine safety, and live OpenStreetMap facility discovery.
           </p>
         </div>
 
@@ -198,25 +193,12 @@ export const HomePage: React.FC = () => {
             <div className="w-12 h-12 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center group-hover:bg-brand-700 group-hover:text-white transition-colors">
               <Stethoscope className="w-6 h-6" />
             </div>
-            <h3 className="font-bold text-base text-slate-900">Symptom Checker</h3>
+            <h3 className="font-bold text-base text-slate-900">Symptom Triage</h3>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Step-by-step guided questionnaire evaluating symptom combinations, duration, and severity against verified clinical patterns.
+              4-step guided intake with dynamic clinical follow-ups, comorbidity checks, and downloadable OPD PDF reports.
             </p>
-            <Link to="/checker" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 group-hover:translate-x-1 transition-transform">
-              Explore checker <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </Card>
-
-          <Card variant="interactive" className="space-y-3 p-6 group">
-            <div className="w-12 h-12 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center group-hover:bg-rose-600 group-hover:text-white transition-colors">
-              <ShieldAlert className="w-6 h-6" />
-            </div>
-            <h3 className="font-bold text-base text-slate-900">Emergency Safety</h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Immediate recognition of high-risk red-flag symptoms with automated escalation to national emergency hotlines (112 / 108).
-            </p>
-            <Link to="/about#emergency" className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 group-hover:translate-x-1 transition-transform">
-              Emergency rules <ArrowRight className="w-3.5 h-3.5" />
+            <Link to="/checker" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700">
+              Start assessment <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </Card>
 
@@ -224,12 +206,12 @@ export const HomePage: React.FC = () => {
             <div className="w-12 h-12 rounded-xl bg-medical-50 text-medical-600 flex items-center justify-center group-hover:bg-medical-600 group-hover:text-white transition-colors">
               <MapPin className="w-6 h-6" />
             </div>
-            <h3 className="font-bold text-base text-slate-900">Facility Finder</h3>
+            <h3 className="font-bold text-base text-slate-900">All-India Map Finder</h3>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Locate nearby hospitals, clinics, 24/7 pharmacies, and pathology laboratories on an interactive map using OpenStreetMap.
+              Search any city or PIN code via Nominatim + Overpass API to discover live hospitals, clinics, and 24/7 pharmacies.
             </p>
-            <Link to="/facilities" className="inline-flex items-center gap-1 text-xs font-semibold text-medical-600 group-hover:translate-x-1 transition-transform">
-              Find facilities <ArrowRight className="w-3.5 h-3.5" />
+            <Link to="/facilities" className="inline-flex items-center gap-1 text-xs font-semibold text-medical-600">
+              Open live map <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </Card>
 
@@ -237,193 +219,157 @@ export const HomePage: React.FC = () => {
             <div className="w-12 h-12 rounded-xl bg-mint-50 text-mint-700 flex items-center justify-center group-hover:bg-mint-600 group-hover:text-white transition-colors">
               <BookOpen className="w-6 h-6" />
             </div>
-            <h3 className="font-bold text-base text-slate-900">Health Awareness</h3>
+            <h3 className="font-bold text-base text-slate-900">Govt-Cited Library</h3>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Verified disease information, preventive guidelines, seasonal health advisories, and home first aid protocols.
+              22+ disease guides and public-health advisories directly citing MoHFW, NCVBDC, NCDC, NTEP, ICMR, and WHO.
             </p>
-            <Link to="/library" className="inline-flex items-center gap-1 text-xs font-semibold text-mint-700 group-hover:translate-x-1 transition-transform">
-              Read library <ArrowRight className="w-3.5 h-3.5" />
+            <Link to="/library" className="inline-flex items-center gap-1 text-xs font-semibold text-mint-700">
+              Explore conditions <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </Card>
+
+          <Card variant="interactive" className="space-y-3 p-6 group">
+            <div className="w-12 h-12 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center group-hover:bg-rose-600 group-hover:text-white transition-colors">
+              <Pill className="w-6 h-6" />
+            </div>
+            <h3 className="font-bold text-base text-slate-900">Medicines & First Aid</h3>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              NLEM / Jan Aushadhi medicine safety sheets plus NDMA & WHO emergency protocols for CPR, snakebite, burns, and heatstroke.
+            </p>
+            <Link to="/care" className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600">
+              View protocols <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </Card>
         </div>
       </section>
 
-      {/* How It Works Section */}
-      <section className="bg-slate-100/70 py-16 border-y border-slate-200/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-12 space-y-2">
-            <Badge variant="blue">Simple & Transparent</Badge>
-            <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">How CareConnect Works</h2>
-            <p className="text-sm text-slate-500">
-              Three simple steps from symptom observation to actionable healthcare guidance.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-soft relative">
-              <div className="w-8 h-8 rounded-full bg-brand-700 text-white font-extrabold text-sm flex items-center justify-center mb-4">
-                1
-              </div>
-              <h3 className="font-bold text-base text-slate-900 mb-2">Select Your Symptoms</h3>
-              <p className="text-xs text-slate-500 leading-relaxed">
-                Choose affected body regions, duration, and severity. Filter through our curated clinical catalog with zero guesswork.
-              </p>
-            </div>
-
-            <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-soft relative">
-              <div className="w-8 h-8 rounded-full bg-brand-700 text-white font-extrabold text-sm flex items-center justify-center mb-4">
-                2
-              </div>
-              <h3 className="font-bold text-base text-slate-900 mb-2">Automated Clinical Triage</h3>
-              <p className="text-xs text-slate-500 leading-relaxed">
-                Our rule-based engine evaluates primary and secondary symptom weights, checking for red flags and categorizing urgency levels.
-              </p>
-            </div>
-
-            <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-soft relative">
-              <div className="w-8 h-8 rounded-full bg-brand-700 text-white font-extrabold text-sm flex items-center justify-center mb-4">
-                3
-              </div>
-              <h3 className="font-bold text-base text-slate-900 mb-2">Actionable Care & Discovery</h3>
-              <p className="text-xs text-slate-500 leading-relaxed">
-                Receive non-diagnostic condition insights, general care precautions, and discover nearby hospitals or doctors for an in-person visit.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Healthcare Discovery Preview */}
+      {/* Live Facilities Preview */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col md:flex-row items-start md:items-end justify-between mb-8 gap-4">
           <div>
-            <Badge variant="teal">Local Infrastructure</Badge>
+            <Badge variant="teal">Live OpenStreetMap Data</Badge>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mt-1">
-              Find Verified Facilities in Your Area
+              Real Healthcare Facilities Near Default Region
             </h2>
             <p className="text-sm text-slate-500">
-              Browse hospitals, clinics, pharmacies, and diagnostic centers with real addresses and contact info.
+              Fetched dynamically from OpenStreetMap Overpass API and Admin-verified listings.
             </p>
           </div>
           <Link to="/facilities">
             <Button variant="outline" size="sm" icon={<MapPin className="w-4 h-4" />}>
-              Open Interactive Map
+              Search Your City / PIN
             </Button>
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {MOCK_FACILITIES.slice(0, 3).map((facility) => (
-            <Card key={facility.id} variant="default" className="p-5 flex flex-col justify-between">
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="p-2 rounded-xl bg-brand-50 text-brand-700">
-                    <Building2 className="w-5 h-5" />
-                  </div>
-                  <Badge variant={facility.isOpen24Hours ? 'green' : 'slate'}>
-                    {facility.isOpen24Hours ? 'Open 24/7' : 'Standard Hours'}
-                  </Badge>
-                </div>
-
-                <div>
-                  <h3 className="font-bold text-base text-slate-900 line-clamp-1">{facility.name}</h3>
-                  <p className="text-xs text-slate-500 line-clamp-2 mt-1">{facility.address}</p>
-                </div>
-
-                <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-1">
-                  {facility.servicesAvailable?.slice(0, 3).map((service, idx) => (
-                    <span key={idx} className="text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">
-                      {service}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between">
-                <span className="text-xs font-semibold text-brand-700">{facility.city}, {facility.state}</span>
-                <Link to={`/facilities?selected=${facility.id}`}>
-                  <Button variant="ghost" size="sm" className="text-xs">
-                    View Details
-                  </Button>
-                </Link>
-              </div>
-            </Card>
-          ))}
-        </div>
-      </section>
-
-      {/* Featured Health Awareness Articles */}
-      <section className="bg-slate-50 py-12 border-y border-slate-200/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row items-start md:items-end justify-between mb-8 gap-4">
-            <div>
-              <Badge variant="green">Health Knowledge</Badge>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mt-1">
-                Featured Health & Wellness Articles
-              </h2>
-              <p className="text-sm text-slate-500">
-                Peer-reviewed medical awareness resources verified against MoHFW and WHO standards.
-              </p>
-            </div>
-            <Link to="/awareness">
-              <Button variant="outline" size="sm" icon={<BookOpen className="w-4 h-4" />}>
-                View All Articles
-              </Button>
-            </Link>
+        {isLoadingContent ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <Skeleton className="h-48 w-full rounded-2xl" count={3} />
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {MOCK_ARTICLES.slice(0, 2).map((article) => (
-              <Card key={article.id} variant="default" className="p-6 flex flex-col justify-between">
+        ) : facilities.length === 0 ? (
+          <Card className="p-6 text-center text-xs text-slate-500">
+            Open the <Link to="/facilities" className="text-brand-700 font-bold hover:underline">Interactive Facility Finder</Link> to search live hospitals and clinics in any Indian city.
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {facilities.map((facility) => (
+              <Card key={facility.id} variant="default" className="p-5 flex flex-col justify-between">
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <Badge variant="teal">{article.category.toUpperCase()}</Badge>
-                    <span className="text-xs text-slate-400">{article.readTimeMinutes} min read</span>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="p-2 rounded-xl bg-brand-50 text-brand-700">
+                      <Building2 className="w-5 h-5" />
+                    </div>
+                    <Badge variant={facility.isVerified ? 'green' : 'slate'}>
+                      {facility.isVerified ? 'Admin Verified' : facility.source}
+                    </Badge>
                   </div>
-                  <h3 className="font-bold text-lg text-slate-900 line-clamp-2">{article.title}</h3>
-                  <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">{article.summary}</p>
+                  <div>
+                    <h3 className="font-bold text-base text-slate-900 line-clamp-1">{facility.name}</h3>
+                    <p className="text-xs text-slate-500 line-clamp-2 mt-1">{facility.address}</p>
+                  </div>
                 </div>
-
-                <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
-                  <div className="text-[11px] text-slate-500">
-                    <p className="font-semibold text-slate-700">{article.author}</p>
-                    <p>Verified: {article.reviewDate}</p>
-                  </div>
-                  <Link to={`/awareness/${article.slug}`}>
-                    <Button variant="primary" size="sm">
-                      Read Full Guide
+                <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-brand-700">{facility.city}</span>
+                  <Link to="/facilities">
+                    <Button variant="ghost" size="sm" className="text-xs">
+                      View on Map →
                     </Button>
                   </Link>
                 </div>
               </Card>
             ))}
           </div>
+        )}
+      </section>
+
+      {/* Live Featured Articles */}
+      <section className="bg-slate-50 py-12 border-y border-slate-200/80">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col md:flex-row items-start md:items-end justify-between mb-8 gap-4">
+            <div>
+              <Badge variant="green">Official Health Advisories</Badge>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mt-1">
+                Featured Public Health Guides
+              </h2>
+            </div>
+            <Link to="/awareness">
+              <Button variant="outline" size="sm" icon={<BookOpen className="w-4 h-4" />}>
+                All Awareness Articles
+              </Button>
+            </Link>
+          </div>
+
+          {isLoadingContent ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <Skeleton className="h-48 w-full rounded-2xl" count={2} />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {articles.map((article) => (
+                <Card key={article.id} variant="default" className="p-6 flex flex-col justify-between">
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <Badge variant="teal">{article.category.toUpperCase()}</Badge>
+                      <span className="text-xs text-slate-400">{article.readTimeMinutes} min read</span>
+                    </div>
+                    <h3 className="font-bold text-lg text-slate-900 line-clamp-2">{article.title}</h3>
+                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">{article.summary}</p>
+                  </div>
+                  <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
+                    <div className="text-[11px] text-slate-500">
+                      <p className="font-semibold text-slate-700">{article.author}</p>
+                      <p>Reviewed: {article.reviewDate}</p>
+                    </div>
+                    <Link to={`/awareness/${article.slug}`}>
+                      <Button variant="primary" size="sm">
+                        Read Guide
+                      </Button>
+                    </Link>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* Frequently Asked Questions */}
+      {/* FAQs */}
       <section className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center mb-10 space-y-2">
-          <Badge variant="blue">Have Questions?</Badge>
+          <Badge variant="blue">Project Defense & FAQ</Badge>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
             Frequently Asked Questions
           </h2>
-          <p className="text-sm text-slate-500">
-            Learn more about the platform's clinical safety boundaries and project methodology.
-          </p>
         </div>
 
         <div className="space-y-3">
           {faqs.map((faq, index) => {
             const isOpen = openFaq === index;
             return (
-              <div
-                key={index}
-                className="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden transition-all"
-              >
+              <div key={index} className="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
                 <button
                   onClick={() => setOpenFaq(isOpen ? null : index)}
-                  className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 font-semibold text-sm text-slate-800 hover:text-brand-800 transition-colors"
+                  className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 font-semibold text-sm text-slate-800 hover:text-brand-800"
                 >
                   <span>{faq.q}</span>
                   <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${isOpen ? 'rotate-180 text-brand-700' : ''}`} />
@@ -436,32 +382,6 @@ export const HomePage: React.FC = () => {
               </div>
             );
           })}
-        </div>
-      </section>
-
-      {/* Bottom CTA Banner */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-gradient-to-r from-brand-800 to-brand-700 text-white rounded-3xl p-8 sm:p-12 shadow-elevated relative overflow-hidden">
-          <div className="relative z-10 max-w-2xl space-y-4">
-            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Take Charge of Your Health Guidance Today
-            </h2>
-            <p className="text-sm sm:text-base text-brand-100 leading-relaxed">
-              Start a guided symptom triage assessment or explore verified healthcare facilities near you in minutes.
-            </p>
-            <div className="flex flex-wrap gap-3 pt-2">
-              <Link to="/checker">
-                <Button size="lg" variant="mint" icon={<Stethoscope className="w-5 h-5" />}>
-                  Start Free Assessment
-                </Button>
-              </Link>
-              <Link to="/facilities">
-                <Button size="lg" variant="outline" className="bg-transparent text-white border-white/40 hover:bg-white/10 hover:border-white">
-                  Explore Healthcare Map
-                </Button>
-              </Link>
-            </div>
-          </div>
         </div>
       </section>
     </div>

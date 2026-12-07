@@ -7,14 +7,14 @@ const app = createApp();
 const startServer = async () => {
   const isDbConnected = await checkDatabaseConnection();
   if (isDbConnected) {
-    console.log('✅ PostgreSQL database connection established successfully.');
+    console.log('✅ PostgreSQL database connection established (Neon / Prisma).');
   } else {
-    console.log('ℹ️ Running with verified in-memory fallback catalog (Ready for Neon PostgreSQL connection).');
+    console.warn('⚠️ PostgreSQL database unreachable from this network; running with official read-only catalog fallback.');
   }
 
   app.listen(ENV.PORT, () => {
-    console.log(`🚀 CareConnect API Server running on http://localhost:${ENV.PORT}`);
-    console.log(`🌐 Health check available at: http://localhost:${ENV.PORT}/api/health`);
+    console.log(`🚀 CareConnect API Server v2.0 running on http://localhost:${ENV.PORT}`);
+    console.log(`🌐 Health check: http://localhost:${ENV.PORT}/api/health`);
   });
 };
 

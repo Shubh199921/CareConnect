@@ -1,11 +1,16 @@
 import { Router } from 'express';
-import { 
-  getStats, 
-  listUsers, 
-  toggleUserStatus, 
-  addFacility, 
-  verifyFacility, 
-  addDisease 
+import {
+  getStats,
+  listUsers,
+  toggleUserStatus,
+  addFacility,
+  verifyFacility,
+  deleteFacility,
+  addDoctor,
+  addDisease,
+  listFeedback,
+  resolveFeedback,
+  listAuditLogs,
 } from '../controllers/adminController';
 import { authenticateJwt } from '../middleware/auth';
 import { requireAdmin } from '../middleware/rbac';
@@ -14,7 +19,6 @@ import { createFacilitySchema } from '../validators/facilityValidators';
 
 const router = Router();
 
-// Protect all admin routes with JWT and ADMIN role check
 router.use(authenticateJwt, requireAdmin);
 
 router.get('/stats', getStats);
@@ -22,6 +26,11 @@ router.get('/users', listUsers);
 router.patch('/users/:id/toggle-status', toggleUserStatus);
 router.post('/facilities', validate(createFacilitySchema), addFacility);
 router.patch('/facilities/:id/verify', verifyFacility);
+router.delete('/facilities/:id', deleteFacility);
+router.post('/doctors', addDoctor);
 router.post('/diseases', addDisease);
+router.get('/feedback', listFeedback);
+router.patch('/feedback/:id', resolveFeedback);
+router.get('/audit-logs', listAuditLogs);
 
 export default router;

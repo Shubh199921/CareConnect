@@ -1,7 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { ENV } from '../config/env';
-import { dbStore } from '../lib/dbStore';
 import { UserRole } from '@careconnect/shared';
 
 export interface AuthenticatedUser {
