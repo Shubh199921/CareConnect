@@ -9,7 +9,7 @@ const geoCache = new Map<string, CacheEntry<{ coords: Coordinates; displayName: 
 const osmFacilityCache = new Map<string, CacheEntry<HealthcareFacility[]>>();
 const osmDoctorCache = new Map<string, CacheEntry<Doctor[]>>();
 
-const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes polite cache to respect OSM rate limits
+const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes cache to respect OSM/Nominatim rate limits
 const USER_AGENT = 'CareConnect-Healthcare-Assistance/2.0 (https://github.com/Shubh199921/CareConnect)';
 
 export function calculateHaversineDistance(c1: Coordinates, c2: Coordinates): number {
@@ -76,9 +76,10 @@ export async function geocodeLocationIndia(
   }
 }
 
-function mapOsmTagsToFacilityType(tags: Record<string, string>): FacilityType {
+function mapOsmTagsToFacilityType(tags: Record<string, string>, fallbackType: FacilityType = 'hospital'): FacilityType {
   const amenity = (tags.amenity || '').toLowerCase();
   const healthcare = (tags.healthcare || '').toLowerCase();
+  const nameLower = (tags.name || '').toLowerCase();
 
   if (amenity === 'pharmacy' || healthcare === 'pharmacy') return 'pharmacy';
   if (
@@ -86,15 +87,17 @@ function mapOsmTagsToFacilityType(tags: Record<string, string>): FacilityType {
     healthcare === 'diagnostic' ||
     healthcare === 'blood_donation' ||
     amenity === 'diagnostic' ||
-    (tags.name || '').toLowerCase().includes('diagnostic') ||
-    (tags.name || '').toLowerCase().includes('pathology')
+    nameLower.includes('diagnostic') ||
+    nameLower.includes('pathology') ||
+    nameLower.includes('scan')
   ) {
     return 'diagnostic_center';
   }
   if (amenity === 'clinic' || amenity === 'doctors' || healthcare === 'clinic' || healthcare === 'doctor') {
     return 'clinic';
   }
-  return 'hospital';
+  if (amenity === 'hospital' || healthcare === 'hospital') return 'hospital';
+  return fallbackType;
 }
 
 function formatOsmAddress(tags: Record<string, string>, fallbackCity: string): string {
@@ -108,7 +111,95 @@ function formatOsmAddress(tags: Record<string, string>, fallbackCity: string): s
   ].filter(Boolean);
 
   if (parts.length > 0) return parts.join(', ');
-  return tags['addr:full'] || fallbackCity || 'Location coordinates verified via OpenStreetMap';
+  return tags['addr:full'] || fallbackCity || 'Verified OpenStreetMap coordinates';
+}
+
+async function fetchNominatimFallbackFacilities(
+  lat: number,
+  lng: number,
+  radiusKm: number,
+  fallbackCity: string
+): Promise<HealthcareFacility[]> {
+  // ~0.009 degrees per km
+  const delta = Math.min(Math.max(radiusKm * 0.012, 0.05), 0.25);
+  const viewbox = `${(lng - delta).toFixed(4)},${(lat + delta).toFixed(4)},${(lng + delta).toFixed(4)},${(lat - delta).toFixed(4)}`;
+
+  const queries: { q: string; defaultType: FacilityType }[] = [
+    { q: 'hospital', defaultType: 'hospital' },
+    { q: 'clinic', defaultType: 'clinic' },
+    { q: 'pharmacy', defaultType: 'pharmacy' },
+    { q: 'diagnostic', defaultType: 'diagnostic_center' },
+  ];
+
+  const results: HealthcareFacility[] = [];
+  const seen = new Set<string>();
+
+  for (const item of queries) {
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&extratags=1&countrycodes=in&viewbox=${viewbox}&bounded=1&limit=12&q=${encodeURIComponent(
+        item.q
+      )}`;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 7000);
+      const res = await fetch(url, {
+        headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+      if (!res.ok) continue;
+
+      const list = (await res.json()) as any[];
+      if (!Array.isArray(list)) continue;
+
+      for (const hit of list) {
+        const name = (hit.name || hit.display_name?.split(',')[0] || '').trim();
+        if (!name) continue;
+        const elLat = parseFloat(hit.lat);
+        const elLng = parseFloat(hit.lon);
+        if (isNaN(elLat) || isNaN(elLng)) continue;
+
+        const key = `${name.toLowerCase()}_${elLat.toFixed(3)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+
+        const addr = hit.address || {};
+        const extra = hit.extratags || {};
+        const type = mapOsmTagsToFacilityType(
+          { amenity: hit.type, healthcare: extra.healthcare, name },
+          item.defaultType
+        );
+        const distanceKm = calculateHaversineDistance({ lat, lng }, { lat: elLat, lng: elLng });
+
+        results.push({
+          id: `nom_${hit.osm_type || 'node'}_${hit.osm_id || Math.random().toString(36).slice(2, 8)}`,
+          externalOsmId: hit.osm_id ? `${hit.osm_type}/${hit.osm_id}` : undefined,
+          name,
+          type,
+          address: hit.display_name || formatOsmAddress(addr, fallbackCity),
+          city: addr.city || addr.town || addr.state_district || fallbackCity || 'India',
+          state: addr.state || 'India',
+          pincode: addr.postcode || '',
+          coordinates: { lat: elLat, lng: elLng },
+          phoneNumber: extra.phone || extra['contact:phone'] || undefined,
+          emergencyNumber: extra['emergency:phone'] || undefined,
+          openingHours: extra.opening_hours || undefined,
+          isOpen24Hours: (extra.opening_hours || '').toLowerCase().includes('24/7') || extra.emergency === 'yes',
+          isVerified: false,
+          source: 'OpenStreetMap',
+          servicesAvailable: extra['healthcare:speciality']
+            ? String(extra['healthcare:speciality']).split(';').map((s) => s.trim()).filter(Boolean)
+            : [],
+          website: extra.website || extra['contact:website'] || undefined,
+          distanceKm,
+        });
+      }
+    } catch (err) {
+      console.warn(`Nominatim fallback query '${item.q}' failed:`, (err as Error).message);
+    }
+  }
+
+  results.sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
+  return results;
 }
 
 export async function fetchOsmFacilitiesNear(
@@ -125,14 +216,14 @@ export async function fetchOsmFacilitiesNear(
   }
 
   const query = `
-[out:json][timeout:15];
+[out:json][timeout:10];
 (
   node["amenity"~"^(hospital|clinic|pharmacy|doctors)$"](around:${radiusMeters},${lat},${lng});
   way["amenity"~"^(hospital|clinic|pharmacy|doctors)$"](around:${radiusMeters},${lat},${lng});
   node["healthcare"~"^(hospital|clinic|pharmacy|laboratory|diagnostic|doctor)$"](around:${radiusMeters},${lat},${lng});
   way["healthcare"~"^(hospital|clinic|pharmacy|laboratory|diagnostic|doctor)$"](around:${radiusMeters},${lat},${lng});
 );
-out center 60;
+out center 50;
 `;
 
   const endpoints = [
@@ -143,7 +234,7 @@ out center 60;
   for (const endpoint of endpoints) {
     try {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 12000);
+      const timeout = setTimeout(() => controller.abort(), 7000);
 
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -157,8 +248,10 @@ out center 60;
       clearTimeout(timeout);
 
       if (!response.ok) continue;
-      const json = (await response.json()) as { elements?: any[] };
-      if (!json.elements) continue;
+      const text = await response.text();
+      if (!text.trim().startsWith('{')) continue;
+      const json = JSON.parse(text) as { elements?: any[] };
+      if (!json.elements || json.elements.length === 0) continue;
 
       const mapped: HealthcareFacility[] = [];
       const seenNames = new Set<string>();
@@ -221,15 +314,22 @@ out center 60;
         });
       }
 
-      mapped.sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
-      osmFacilityCache.set(cacheKey, { data: mapped, expiresAt: Date.now() + CACHE_TTL_MS });
-      return mapped;
+      if (mapped.length > 0) {
+        mapped.sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
+        osmFacilityCache.set(cacheKey, { data: mapped, expiresAt: Date.now() + CACHE_TTL_MS });
+        return mapped;
+      }
     } catch (err) {
       console.warn(`Overpass endpoint ${endpoint} failed:`, (err as Error).message);
     }
   }
 
-  return [];
+  // Reliable Nominatim Bounded POI Fallback when Overpass is busy/502
+  const nominatimResults = await fetchNominatimFallbackFacilities(lat, lng, radiusKm, fallbackCity);
+  if (nominatimResults.length > 0) {
+    osmFacilityCache.set(cacheKey, { data: nominatimResults, expiresAt: Date.now() + CACHE_TTL_MS });
+  }
+  return nominatimResults;
 }
 
 export async function fetchOsmDoctorsNear(
@@ -245,50 +345,40 @@ export async function fetchOsmDoctorsNear(
     return cached.data;
   }
 
-  const query = `
-[out:json][timeout:12];
-(
-  node["amenity"="doctors"](around:${radiusMeters},${lat},${lng});
-  way["amenity"="doctors"](around:${radiusMeters},${lat},${lng});
-  node["healthcare"="doctor"](around:${radiusMeters},${lat},${lng});
-);
-out center 30;
-`;
+  const delta = Math.min(Math.max(radiusKm * 0.012, 0.05), 0.25);
+  const viewbox = `${(lng - delta).toFixed(4)},${(lat + delta).toFixed(4)},${(lng + delta).toFixed(4)},${(lat - delta).toFixed(4)}`;
 
   try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&extratags=1&countrycodes=in&viewbox=${viewbox}&bounded=1&limit=15&q=clinic`;
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000);
-    const response = await fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'User-Agent': USER_AGENT,
-      },
-      body: `data=${encodeURIComponent(query)}`,
+    const timeout = setTimeout(() => controller.abort(), 7000);
+    const response = await fetch(url, {
+      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
       signal: controller.signal,
     });
     clearTimeout(timeout);
     if (!response.ok) return [];
 
-    const json = (await response.json()) as { elements?: any[] };
+    const list = (await response.json()) as any[];
     const docs: Doctor[] = [];
 
-    for (const el of json.elements || []) {
-      const tags = el.tags || {};
-      const name = (tags.name || '').trim();
+    for (const hit of list || []) {
+      const name = (hit.name || '').trim();
       if (!name) continue;
+      const addr = hit.address || {};
+      const extra = hit.extratags || {};
 
       docs.push({
-        id: `osm_doc_${el.type}_${el.id}`,
+        id: `osm_doc_${hit.osm_type || 'node'}_${hit.osm_id || Math.random().toString(36).slice(2, 8)}`,
         name,
-        specialization: tags['healthcare:speciality'] || 'General Practice / Clinic',
-        qualifications: 'Listed Practitioner (OpenStreetMap)',
+        specialization: extra['healthcare:speciality'] || 'General Practice / Clinic',
+        qualifications: 'Public Clinic Listing (OpenStreetMap)',
         experienceYears: 0,
-        associatedFacilityName: tags.operator || name,
-        city: tags['addr:city'] || fallbackCity || 'India',
-        address: formatOsmAddress(tags, fallbackCity),
-        contactNumber: tags.phone || tags['contact:phone'] || undefined,
-        availableDays: tags.opening_hours ? [tags.opening_hours] : [],
+        associatedFacilityName: extra.operator || name,
+        city: addr.city || addr.town || fallbackCity || 'India',
+        address: hit.display_name || formatOsmAddress(addr, fallbackCity),
+        contactNumber: extra.phone || extra['contact:phone'] || undefined,
+        availableDays: extra.opening_hours ? [extra.opening_hours] : [],
         isVerified: false,
         verificationSource: 'OpenStreetMap (Verify registration on NMC IMR)',
       });
